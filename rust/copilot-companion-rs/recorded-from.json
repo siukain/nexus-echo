@@ -1,0 +1,68 @@
+{
+  "unit": "src/voice/copilot-companion.ts",
+  "files": 1,
+  "fingerprint": "787017b7b3869449",
+  "file_sha256": {
+    "src/voice/copilot-companion.ts": "5b891a0cc968c872e7bd876cacfba6d81d19b1c2227b3e361fdda2fc34b00b0c"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": true,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null
+  },
+  "locale": {
+    "LC_ALL": "C.UTF-8",
+    "LC_CTYPE": "C.UTF-8",
+    "LC_MESSAGES": null,
+    "LANG": "C.UTF-8"
+  },
+  "cases": 1761,
+  "cases_hash": "ee0cbedc1e359051",
+  "coverage": {
+    "lines": 107,
+    "reached": 97,
+    "files": [
+      {
+        "file": "src/voice/copilot-companion.ts",
+        "lines": 107,
+        "reached": 97,
+        "missed": "5-6, 9-16"
+      }
+    ]
+  },
+  "generated": 1761,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/voice/copilot-companion.ts"
+  ],
+  "runtime": {
+    "program": "node",
+    "version": "v24.13.0",
+    "v8": "13.6.233.17-node.37",
+    "icu": "77.1",
+    "unicode": "16.0",
+    "tz": "2025b",
+    "cldr": "47.0",
+    "intl_locale": "es-MX"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "rust/copilot-companion-rs",
+      "--count",
+      "400",
+      "--messages",
+      "--inputs",
+      "rust/fixtures/companion-inputs.jsonl"
+    ],
+    "cwd": "../.."
+  }
+}

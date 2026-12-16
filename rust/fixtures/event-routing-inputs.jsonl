@@ -1,0 +1,132 @@
+{"fn": "eventRegistry", "args": [[], "add", 0]}
+{"fn": "eventRegistry", "args": [[], "remove", 0]}
+{"fn": "eventTargets", "args": [[], 0]}
+{"fn": "eventRegistry", "args": [[], "add", {"$num": "-0"}]}
+{"fn": "eventRegistry", "args": [[], "remove", {"$num": "-0"}]}
+{"fn": "eventTargets", "args": [[], {"$num": "-0"}]}
+{"fn": "eventRegistry", "args": [[], "add", 1]}
+{"fn": "eventRegistry", "args": [[], "remove", 1]}
+{"fn": "eventTargets", "args": [[], 1]}
+{"fn": "eventRegistry", "args": [[], "add", 2]}
+{"fn": "eventRegistry", "args": [[], "remove", 2]}
+{"fn": "eventTargets", "args": [[], 2]}
+{"fn": "eventRegistry", "args": [[], "add", 9]}
+{"fn": "eventRegistry", "args": [[], "remove", 9]}
+{"fn": "eventTargets", "args": [[], 9]}
+{"fn": "eventRegistry", "args": [[], "add", {"$num": "NaN"}]}
+{"fn": "eventRegistry", "args": [[], "remove", {"$num": "NaN"}]}
+{"fn": "eventTargets", "args": [[], {"$num": "NaN"}]}
+{"fn": "eventRegistry", "args": [[], "add", {"$num": "Infinity"}]}
+{"fn": "eventRegistry", "args": [[], "remove", {"$num": "Infinity"}]}
+{"fn": "eventTargets", "args": [[], {"$num": "Infinity"}]}
+{"fn": "eventTargets", "args": [[], {"$undefined": true}]}
+{"fn": "eventRegistry", "args": [[1], "add", 0]}
+{"fn": "eventRegistry", "args": [[1], "remove", 0]}
+{"fn": "eventTargets", "args": [[1], 0]}
+{"fn": "eventRegistry", "args": [[1], "add", {"$num": "-0"}]}
+{"fn": "eventRegistry", "args": [[1], "remove", {"$num": "-0"}]}
+{"fn": "eventTargets", "args": [[1], {"$num": "-0"}]}
+{"fn": "eventRegistry", "args": [[1], "add", 1]}
+{"fn": "eventRegistry", "args": [[1], "remove", 1]}
+{"fn": "eventTargets", "args": [[1], 1]}
+{"fn": "eventRegistry", "args": [[1], "add", 2]}
+{"fn": "eventRegistry", "args": [[1], "remove", 2]}
+{"fn": "eventTargets", "args": [[1], 2]}
+{"fn": "eventRegistry", "args": [[1], "add", 9]}
+{"fn": "eventRegistry", "args": [[1], "remove", 9]}
+{"fn": "eventTargets", "args": [[1], 9]}
+{"fn": "eventRegistry", "args": [[1], "add", {"$num": "NaN"}]}
+{"fn": "eventRegistry", "args": [[1], "remove", {"$num": "NaN"}]}
+{"fn": "eventTargets", "args": [[1], {"$num": "NaN"}]}
+{"fn": "eventRegistry", "args": [[1], "add", {"$num": "Infinity"}]}
+{"fn": "eventRegistry", "args": [[1], "remove", {"$num": "Infinity"}]}
+{"fn": "eventTargets", "args": [[1], {"$num": "Infinity"}]}
+{"fn": "eventTargets", "args": [[1], {"$undefined": true}]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "add", 0]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "remove", 0]}
+{"fn": "eventTargets", "args": [[2, 1, 2], 0]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "add", {"$num": "-0"}]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "remove", {"$num": "-0"}]}
+{"fn": "eventTargets", "args": [[2, 1, 2], {"$num": "-0"}]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "add", 1]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "remove", 1]}
+{"fn": "eventTargets", "args": [[2, 1, 2], 1]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "add", 2]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "remove", 2]}
+{"fn": "eventTargets", "args": [[2, 1, 2], 2]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "add", 9]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "remove", 9]}
+{"fn": "eventTargets", "args": [[2, 1, 2], 9]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "add", {"$num": "NaN"}]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "remove", {"$num": "NaN"}]}
+{"fn": "eventTargets", "args": [[2, 1, 2], {"$num": "NaN"}]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "add", {"$num": "Infinity"}]}
+{"fn": "eventRegistry", "args": [[2, 1, 2], "remove", {"$num": "Infinity"}]}
+{"fn": "eventTargets", "args": [[2, 1, 2], {"$num": "Infinity"}]}
+{"fn": "eventTargets", "args": [[2, 1, 2], {"$undefined": true}]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "add", 0]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "remove", 0]}
+{"fn": "eventTargets", "args": [[{"$num": "-0"}, 0.0, 1], 0]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "add", {"$num": "-0"}]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "remove", {"$num": "-0"}]}
+{"fn": "eventTargets", "args": [[{"$num": "-0"}, 0.0, 1], {"$num": "-0"}]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "add", 1]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "remove", 1]}
+{"fn": "eventTargets", "args": [[{"$num": "-0"}, 0.0, 1], 1]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "add", 2]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "remove", 2]}
+{"fn": "eventTargets", "args": [[{"$num": "-0"}, 0.0, 1], 2]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "add", 9]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "remove", 9]}
+{"fn": "eventTargets", "args": [[{"$num": "-0"}, 0.0, 1], 9]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "add", {"$num": "NaN"}]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "remove", {"$num": "NaN"}]}
+{"fn": "eventTargets", "args": [[{"$num": "-0"}, 0.0, 1], {"$num": "NaN"}]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "add", {"$num": "Infinity"}]}
+{"fn": "eventRegistry", "args": [[{"$num": "-0"}, 0.0, 1], "remove", {"$num": "Infinity"}]}
+{"fn": "eventTargets", "args": [[{"$num": "-0"}, 0.0, 1], {"$num": "Infinity"}]}
+{"fn": "eventTargets", "args": [[{"$num": "-0"}, 0.0, 1], {"$undefined": true}]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "add", 0]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "remove", 0]}
+{"fn": "eventTargets", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], 0]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "add", {"$num": "-0"}]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "remove", {"$num": "-0"}]}
+{"fn": "eventTargets", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], {"$num": "-0"}]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "add", 1]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "remove", 1]}
+{"fn": "eventTargets", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], 1]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "add", 2]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "remove", 2]}
+{"fn": "eventTargets", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], 2]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "add", 9]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "remove", 9]}
+{"fn": "eventTargets", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], 9]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "add", {"$num": "NaN"}]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "remove", {"$num": "NaN"}]}
+{"fn": "eventTargets", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], {"$num": "NaN"}]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "add", {"$num": "Infinity"}]}
+{"fn": "eventRegistry", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "remove", {"$num": "Infinity"}]}
+{"fn": "eventTargets", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], {"$num": "Infinity"}]}
+{"fn": "eventTargets", "args": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], {"$undefined": true}]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "add", 0]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "remove", 0]}
+{"fn": "eventTargets", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], 0]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "add", {"$num": "-0"}]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "remove", {"$num": "-0"}]}
+{"fn": "eventTargets", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], {"$num": "-0"}]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "add", 1]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "remove", 1]}
+{"fn": "eventTargets", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], 1]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "add", 2]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "remove", 2]}
+{"fn": "eventTargets", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], 2]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "add", 9]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "remove", 9]}
+{"fn": "eventTargets", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], 9]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "add", {"$num": "NaN"}]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "remove", {"$num": "NaN"}]}
+{"fn": "eventTargets", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], {"$num": "NaN"}]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "add", {"$num": "Infinity"}]}
+{"fn": "eventRegistry", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], "remove", {"$num": "Infinity"}]}
+{"fn": "eventTargets", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], {"$num": "Infinity"}]}
+{"fn": "eventTargets", "args": [[{"$num": "NaN"}, 1, {"$num": "NaN"}], {"$undefined": true}]}

@@ -1,0 +1,1 @@
+{"status":"degraded","copilot":"up","diarize":"down","kokoro":"up","brain":"cli","brainReady":true,"transcriptionMode":"whisper","transcriptionReady":false,"readiness":"Configuración/sesión y servicios accesibles; no valida inferencia ni saldo","configuredModel":null,"lastInference":null,"automaticAdvice":true,"automaticMemory":true}

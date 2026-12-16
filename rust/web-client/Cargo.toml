@@ -1,0 +1,38 @@
+[package]
+name = "copilot-web"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["workspace"]
+workspace = ["dep:js-sys", "dep:serde_json", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys"]
+
+[dependencies]
+js-sys = { version = "=0.3.83", optional = true }
+serde_json = { version = "=1.0.157", optional = true, features = ["preserve_order"] }
+wasm-bindgen = { version = "=0.2.106", optional = true }
+wasm-bindgen-futures = { version = "=0.4.56", optional = true }
+web-sys = { version = "=0.3.83", optional = true, features = [
+    "AnalyserNode", "AudioContext", "AudioNode", "BaseAudioContext", "Document",
+    "DomTokenList", "Element", "Event", "EventTarget", "HtmlButtonElement", "HtmlElement",
+    "HtmlMeterElement", "HtmlOptionElement", "HtmlSelectElement", "MediaDevices",
+    "MediaDeviceInfo", "MediaDeviceKind", "MediaQueryList", "MediaStream",
+    "MediaStreamAudioSourceNode", "MediaStreamConstraints", "MediaStreamTrack", "Navigator",
+    "Node", "Storage", "Text", "Window",
+    "AbortController", "AbortSignal", "AudioBuffer", "AudioBufferSourceNode", "AudioParam",
+    "AudioScheduledSourceNode", "Blob", "BlobPropertyBag", "File", "FileList", "GainNode",
+    "Headers", "HtmlAnchorElement", "HtmlInputElement", "HtmlMediaElement", "HtmlTextAreaElement",
+    "MediaStreamAudioDestinationNode", "MessageEvent", "OscillatorNode", "Performance",
+    "RequestInit", "Response", "RtcDataChannel", "RtcDataChannelState", "RtcIceGatheringState",
+    "RtcPeerConnection", "RtcPeerConnectionState", "RtcRtpReceiver", "RtcRtpSender",
+    "RtcSdpType", "RtcSessionDescription", "RtcSessionDescriptionInit", "RtcTrackEvent", "Url",
+    "CustomEvent", "CustomEventInit",
+    "BeforeUnloadEvent", "BlobEvent", "Crypto", "MediaRecorder", "MediaRecorderOptions",
+    "MediaStreamTrackState", "RecordingState", "IdbFactory", "IdbDatabase",
+    "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode",
+    "IdbObjectStore", "IdbObjectStoreParameters",
+] }

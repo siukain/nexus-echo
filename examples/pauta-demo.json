@@ -1,0 +1,22 @@
+{
+  "client": "Cliente de demostración",
+  "purpose": "descubrimiento",
+  "context": "Identificar necesidades y acordar un próximo paso concreto.",
+  "objectives": [
+    {
+      "id": "O1",
+      "text": "Confirmar el problema y su impacto",
+      "priority": 1
+    },
+    {
+      "id": "O2",
+      "text": "Identificar responsables y restricciones",
+      "priority": 2
+    },
+    {
+      "id": "O3",
+      "text": "Acordar próximo paso, responsable y fecha",
+      "priority": 1
+    }
+  ]
+}

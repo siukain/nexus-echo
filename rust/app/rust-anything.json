@@ -1,0 +1,18 @@
+{
+  "schema": "rust-anything/front-door@1",
+  "name": "pilot",
+  "commands": [],
+  "units": [],
+  "kind": "http",
+  "routes": [
+    "GET /",
+    "GET /copilot-audio-worklet.js",
+    "GET /health",
+    "GET /state",
+    "GET /brain",
+    "GET /mode",
+    "GET /transcription-mode",
+    "GET /context",
+    "GET /__absent__"
+  ]
+}

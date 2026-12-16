@@ -1,0 +1,34 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Script } from 'node:vm';
+import vm from 'node:vm';
+import { mkdtempSync,rmSync,existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { copilotWorkflowUI } from './copilot-workflow-ui.js';
+import { MeetingReviewStore } from './meeting-review-store.js';
+const agenda={client:'Cliente ejemplo',purpose:'descubrimiento',context:'Resultado esperado',objectives:[{id:'a',text:'Explorar impacto',priority:1}]};
+test('workflow scripts parse, single shared SSE and capture bridge explicitly flushes sources',()=>{new Script(copilotWorkflowUI.match(/<script>([\s\S]*)<\/script>/)![1]);assert.ok(!copilotWorkflowUI.includes('EventSource('));assert.ok(copilotWorkflowUI.includes('await window.copilotCapture.pause()'));assert.ok(copilotWorkflowUI.includes('review-imported'));assert.ok(!copilotWorkflowUI.includes("setTimeout(()=>show('review')"));});
+test('workflow start, pause, resume and end uses capture bridge once and preserves sources before review',async()=>{
+  let appendedNavEntries=0;
+  const nodes=new Map<string,any>();const listeners=new Map<string,Function[]>();let selectedDisplays=0;let recordingStarts=0,recordingStops=0;let starts=0,pauses=0,reviews=0,liveContext='';
+  const node=(id:string)=>{if(!nodes.has(id))nodes.set(id,{id,value:'',textContent:'',hidden:false,disabled:false,append(){if(id==='cw-nav')appendedNavEntries++;},prepend(){},appendChild(){},insertBefore(){},replaceChildren(){},querySelectorAll(){return [];},querySelector(){return null;},setAttribute(){},focus(){},classList:{toggle(){}},addEventListener(){},click(){if(id==='mr-review')reviews++;}});return nodes.get(id);};
+  let state:any={callId:randomUUID(),agenda:{...agenda,purpose:'descubrimiento'},agendaSource:'cliente.json',segments:[{id:'previous',text:'Conversación previa'}],workflow:{phase:'prepare',elapsedMs:0,startedAt:null,running:false,progress:{}}};
+  node('clientKey').value='';node('mr-context').value=agenda.context;node('mr-purpose').value='descubrimiento';node('mr-objectives').value='Explorar impacto';
+  const window:any={copilotScreenRecorder:{active:false,start:async()=>{recordingStarts++;},stop:async()=>{recordingStops++;}},addEventListener:(name:string,fn:Function)=>{listeners.set(name,[...(listeners.get(name)||[]),fn]);},dispatchEvent:(e:any)=>listeners.get(e.type)?.forEach(fn=>fn(e)),copilotCapture:{selectDisplay:async()=>{selectedDisplays++;},start:async()=>{starts++;},pause:async()=>{pauses++;},status:()=>({microphone:false,call:false}),audio(){}},reviewPanel:{isCurrent:()=>true,refresh:()=>window.dispatchEvent({type:'review-state',detail:state}),selectCall:async()=>{},state:()=>state}};
+  const context={window,URLSearchParams,location:{search:''},document:{getElementById:node,createElement:()=>node(randomUUID()),querySelectorAll:()=>[],addEventListener(){},activeElement:null},MutationObserver:class{observe(){}},CustomEvent:class{constructor(public type:string,public detail:any){}},Date,console,setInterval(){},fetch:async(url:string,options:any)=>{if(url==='/state')return{ok:true,json:async()=>({clientKey:''})};if(url==='/health')return{ok:true,json:async()=>({brainReady:true,diarize:'up'})};if(url==='/client')return{ok:true};if(url==='/context'){liveContext='Resultado esperado: Explorar impacto';return{ok:true,json:async()=>({context:liveContext,contextFromAgenda:true})};}if(url.endsWith('/workflow')){state={...state,workflow:JSON.parse(options.body)};return{ok:true,json:async()=>state};}if(url.endsWith('/agenda')){state={...state,agenda:JSON.parse(options.body)};return{ok:true,json:async()=>state};}return{ok:true,json:async()=>[]};}};
+  vm.runInNewContext(copilotWorkflowUI.match(/<script>([\s\S]*)<\/script>/)![1],context);
+  assert.equal(appendedNavEntries,0,'The workflow must bind the shared navigation without adding a duplicate menu');
+  assert.equal(node('clientKey').value,agenda.client);assert.equal(node('cw-start').textContent,'Continuar reunión');assert.equal(node('cw-existing-session').hidden,false);const starting=window.copilotWorkflow.start();assert.equal(selectedDisplays,1,'Screen picker must open in the original click, before network checks');await starting;assert.equal(starts,1);assert.equal(recordingStarts,1);assert.ok(liveContext.includes('Explorar impacto'));assert.ok(liveContext.includes('Resultado esperado'));assert.equal(state.workflow.phase,'live');assert.equal(state.workflow.running,true);window.copilotWorkflow.show('history');assert.ok(nodes.get('cw-status').textContent.includes('Pausa'));
+  await window.copilotWorkflow.pause();assert.equal(pauses,1);assert.equal(state.workflow.running,false);
+  await window.copilotWorkflow.pause();assert.equal(starts,2);
+  await window.copilotWorkflow.end();assert.equal(pauses,2);assert.equal(recordingStarts,2);assert.equal(recordingStops,2);assert.equal(state.workflow.phase,'review');assert.equal(state.workflow.running,false);assert.equal(reviews,1);
+  const beforeStarts=starts;let rejectRecording:(e:Error)=>void=()=>{};
+  window.copilotScreenRecorder.start=()=>new Promise((_,reject)=>{rejectRecording=reject;});
+  const resuming=window.copilotWorkflow.pause();await new Promise(r=>setImmediate(r));
+  await window.copilotWorkflow.pause();assert.equal(starts,beforeStarts+1,'Double resume must not start a second capture');
+  const beforePauses=pauses;rejectRecording(new Error('quota unavailable'));
+  await assert.rejects(resuming,/quota unavailable/);assert.ok(pauses>beforePauses,'Recording failure must close capture');assert.equal(state.workflow.running,false);
+
+});
+test('agenda stored canonically without collisions; manual progress invalidates after edited objective; state/history survive reload',()=>{const root=mkdtempSync(join(process.cwd(),'tmp','workflow-'));try{const store=new MeetingReviewStore(join(root,'data'),join(root,'Pautas'));const id=randomUUID();const first=store.saveAgenda(id,agenda);assert.ok(existsSync(join(root,'Pautas',first.agendaSource!)));const workflow={phase:'live',elapsedMs:12000,startedAt:50000,running:true,progress:{a:'done'}};store.workflow(id,workflow);assert.equal(store.load(id).workflow.elapsedMs,12000);assert.equal(store.load(id).workflow.progress.a,'done');assert.throws(()=>store.workflow(id,{...workflow,elapsedMs:-1}));assert.throws(()=>store.workflow(id,{...workflow,progress:{unknown:'done'}}));const second=store.saveAgenda(id,{...agenda,objectives:[{id:'a',text:'Validar presupuesto',priority:1}]});assert.notEqual(first.agendaSource,second.agendaSource);assert.equal(second.workflow.progress.a,undefined);assert.equal(store.history()[0].callId,id);assert.equal(store.catalog().length,2);assert.equal(store.auto(randomUUID(),'Cliente ejemplo').loaded,false);}finally{rmSync(root,{recursive:true,force:true});}});

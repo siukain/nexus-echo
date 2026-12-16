@@ -1,0 +1,34 @@
+[package]
+name = "pilot"
+version = "0.1.0"
+edition = "2024"
+publish = false
+default-run = "pilot"
+
+[[bin]]
+name = "pilot"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+axum-server = { version = "0.8", features = ["tls-rustls-no-provider"] }
+base64 = "0.23"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+dotenvy = "0.15"
+futures-util = "0.3"
+reqwest = { version = "0.12.4", default-features = false, features = ["json", "rustls-tls"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value", "unbounded_depth"] }
+sha2 = "0.10"
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+unicode-normalization = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[workspace]
+
+[target.'cfg(windows)'.dependencies]
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
+wasapi = "=0.28.0"

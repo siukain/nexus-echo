@@ -1,0 +1,19 @@
+{"fn": "adviceContextPrefix", "args": ["", "parcial", "{}", ["cliente: s\u00ed", "vendedor: pendiente"], "{}", "null"]}
+{"fn": "advicePrompt", "args": ["prefijo", "", "", false]}
+{"fn": "advicePrompt", "args": ["prefijo", "", "", true]}
+{"fn": "adviceContextPrefix", "args": [" \ufeff ", "parcial", "{}", ["cliente: s\u00ed", "vendedor: pendiente"], "{}", "null"]}
+{"fn": "advicePrompt", "args": ["prefijo", " \ufeff ", " \ufeff ", false]}
+{"fn": "advicePrompt", "args": ["prefijo", " \ufeff ", " \ufeff ", true]}
+{"fn": "adviceContextPrefix", "args": ["\u0085", "parcial", "{}", ["cliente: s\u00ed", "vendedor: pendiente"], "{}", "null"]}
+{"fn": "advicePrompt", "args": ["prefijo", "\u0085", "\u0085", false]}
+{"fn": "advicePrompt", "args": ["prefijo", "\u0085", "\u0085", true]}
+{"fn": "adviceContextPrefix", "args": ["contexto confirmado", "parcial", "{}", ["cliente: s\u00ed", "vendedor: pendiente"], "{}", "null"]}
+{"fn": "advicePrompt", "args": ["prefijo", "contexto confirmado", "contexto confirmado", false]}
+{"fn": "advicePrompt", "args": ["prefijo", "contexto confirmado", "contexto confirmado", true]}
+{"fn": "adviceContextPrefix", "args": ["\ud83d\ude00", "parcial", "{}", ["cliente: s\u00ed", "vendedor: pendiente"], "{}", "null"]}
+{"fn": "advicePrompt", "args": ["prefijo", "\ud83d\ude00", "\ud83d\ude00", false]}
+{"fn": "advicePrompt", "args": ["prefijo", "\ud83d\ude00", "\ud83d\ude00", true]}
+{"fn": "adviceContextPrefix", "args": [{"$utf16": [55296]}, "parcial", "{}", ["cliente: s\u00ed", "vendedor: pendiente"], "{}", "null"]}
+{"fn": "advicePrompt", "args": ["prefijo", {"$utf16": [55296]}, {"$utf16": [55296]}, false]}
+{"fn": "advicePrompt", "args": ["prefijo", {"$utf16": [55296]}, {"$utf16": [55296]}, true]}
+{"fn": "contextEntryIndexes", "args": [[0, 10, 20, {"$num": "NaN"}, {"$num": "Infinity"}], 15, 5]}

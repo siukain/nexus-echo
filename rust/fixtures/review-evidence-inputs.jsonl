@@ -1,0 +1,28 @@
+{"fn": "identityEvidenceFailure", "args": [["O"], ["s"], ["O"]]}
+{"fn": "identityEvidenceFailure", "args": [["O", "O"], ["s"], ["other"]]}
+{"fn": "identityEvidenceFailure", "args": [["O"], ["s"], ["other"]]}
+{"fn": "requiredEvidenceMissing", "args": [[0], [true]]}
+{"fn": "requiredEvidenceMissing", "args": [[0], [false]]}
+{"fn": "resultEvidenceMissing", "args": [["cumplido"], [0]]}
+{"fn": "resultEvidenceMissing", "args": [["no_evaluable"], [0]]}
+{"fn": "citationMatches", "args": ["Texto \ud83d\ude00", "Cliente", 42, "Texto", "Cliente", 42]}
+{"fn": "citationMatches", "args": ["Texto \ud83d\ude00", "Cliente", {"$undefined": true}, "Texto", "Cliente", {"$undefined": true}]}
+{"fn": "citationMatches", "args": ["Texto \ud83d\ude00", "Cliente", {"$undefined": true}, "Texto", "Cliente", 42]}
+{"fn": "citationMatches", "args": ["Texto \ud83d\ude00", "Cliente", {"$num": "NaN"}, "Texto", "Cliente", {"$num": "NaN"}]}
+{"fn": "citationMatches", "args": ["Texto \ud83d\ude00", "Cliente", null, "Texto", "Cliente", null]}
+{"fn": "citationMatches", "args": ["Texto \ud83d\ude00", "Cliente", null, "Texto", "Cliente", {"$undefined": true}]}
+{"fn": "citationMatches", "args": [{"$undefined": true}, "Cliente", 42, "Texto", "Cliente", 42]}
+{"fn": "citationMatches", "args": ["Texto \ud83d\ude00", "Cliente", 42, {"$utf16": [55357]}, "Cliente", 42]}
+{"fn": "citationMatches", "args": ["Texto", "Cliente", {"$undefined": true}, "Texto", "Cliente", {"$undefined": true}]}
+{"fn": "citationMatches", "args": ["Texto", "Cliente", {"$undefined": true}, "Texto", "Cliente", 42]}
+{"fn": "citationMatches", "args": ["Texto", "Cliente", {"$num": "NaN"}, "Texto", "Cliente", {"$num": "NaN"}]}
+{"fn": "citationMatches", "args": ["Texto", "Cliente", {"$num": "-0"}, "Texto", "Cliente", 0]}
+{"fn": "citationMatches", "args": ["Texto", "Cliente", 42, "inventado", "Cliente", 42]}
+{"fn": "citationMatches", "args": ["Texto", "Cliente", 42, "Texto", "Vendedor", 42]}
+{"fn": "identityEvidenceFailure", "args": [["O"], ["s"], ["O"]]}
+{"fn": "identityEvidenceFailure", "args": [["O", "O"], ["s"], ["other"]]}
+{"fn": "identityEvidenceFailure", "args": [["O"], ["s"], ["other"]]}
+{"fn": "requiredEvidenceMissing", "args": [[0], [true]]}
+{"fn": "requiredEvidenceMissing", "args": [[0], [false]]}
+{"fn": "resultEvidenceMissing", "args": [["cumplido"], [0]]}
+{"fn": "resultEvidenceMissing", "args": [["no_evaluable"], [0]]}

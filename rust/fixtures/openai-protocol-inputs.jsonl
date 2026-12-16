@@ -1,0 +1,110 @@
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", false]}
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", true]}
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", false]}
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", true]}
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", false]}
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", true]}
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", false]}
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", true]}
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", false]}
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", true]}
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", false]}
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", true]}
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", false]}
+{"fn": "openAIParameters", "args": ["gpt-6.1-terra", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", true]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", false]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", true]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", false]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", true]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", false]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", true]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", false]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", true]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", false]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", true]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", false]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", true]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", false]}
+{"fn": "openAIParameters", "args": ["gpt-5", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", true]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", false]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", true]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", false]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", true]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", false]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", true]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", false]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", true]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", false]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", true]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", false]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", true]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", false]}
+{"fn": "openAIParameters", "args": ["gpt-60", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", true]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", false]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", true]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", false]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", true]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", false]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", true]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", false]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", true]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", false]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", true]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", false]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", true]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", false]}
+{"fn": "openAIParameters", "args": ["GPT-6", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", true]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", false]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", true]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", false]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", true]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", false]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", true]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", false]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", true]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", false]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", true]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", false]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", true]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", false]}
+{"fn": "openAIParameters", "args": ["other", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", true]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", false]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", true]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", false]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", true]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", false]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", true]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", false]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", true]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", false]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", true]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", false]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", true]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", false]}
+{"fn": "openAIParameters", "args": ["", "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", true]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", false]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "none", true]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", false]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "low", true]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", false]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "medium", true]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", false]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "high", true]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", false]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", {"$utf16": [55296]}, "Instrucciones privadas ficticias", "invalid", true]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", false]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "LOW", true]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", false]}
+{"fn": "openAIParameters", "args": [{"$utf16": [55296]}, "gpt-6-deep", "Contexto con \u00e1\ud83d\ude00\u2028", "Instrucciones privadas ficticias", "", true]}
+{"fn": "openAIErrorMessage", "args": [401]}
+{"fn": "openAIErrorMessage", "args": [429]}
+{"fn": "openAIErrorMessage", "args": [0]}
+{"fn": "openAIErrorMessage", "args": [200]}
+{"fn": "openAIErrorMessage", "args": [400]}
+{"fn": "openAIErrorMessage", "args": [500]}
+{"fn": "openAIErrorMessage", "args": [-401]}
+{"fn": "openAIErrorMessage", "args": [401.1]}
+{"fn": "openAIErrorMessage", "args": [{"$undefined": true}]}
+{"fn": "openAIErrorMessage", "args": [null]}
+{"fn": "openAIErrorMessage", "args": [{"$num": "NaN"}]}
+{"fn": "openAIErrorMessage", "args": [{"$num": "Infinity"}]}

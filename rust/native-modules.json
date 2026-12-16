@@ -1,0 +1,14 @@
+[
+  "copilot-companion-rs",
+  "copilot-codex-protocol-rs",
+  "copilot-live-rs",
+  "copilot-openai-protocol-rs",
+  "copilot-transport-policy-rs",
+  "meeting-review-domain-rs",
+  "copilot-store-data-rs",
+  "meeting-review-policy-rs",
+  "copilot-advice-policy-rs",
+  "copilot-event-routing-rs",
+  "meeting-agenda-context-rs",
+  "meeting-review-evidence-rs"
+]

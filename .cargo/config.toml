@@ -1,0 +1,3 @@
+[alias]
+nexus-echo = "run --locked --manifest-path rust/app/Cargo.toml --bin pilot"
+nexus-echo-browser = "run --locked --manifest-path rust/web-client/Cargo.toml --no-default-features --bin build-browser"

@@ -1,0 +1,51 @@
+{
+  "schema": "rust-anything/app-cases@1",
+  "name": "copilot-server",
+  "run": [
+    "node",
+    "dist/voice/copilot-server.js"
+  ],
+  "normalize": [
+    "timestamps",
+    "uuids",
+    "key-order"
+  ],
+  "timeout_secs": 30,
+  "http": {
+    "ready_secs": 8,
+    "ready_request": "GET /"
+  },
+  "effects": {
+    "http": true,
+    "env": {
+      "TTS_URL": "http-url"
+    },
+    "http_responses": [
+      {
+        "method": "POST",
+        "path": "/",
+        "status": 200,
+        "content_type": "text/plain; charset=utf-8",
+        "body": "fixture-audio"
+      }
+    ]
+  },
+  "recorded": [
+    "input-001-get-root",
+    "input-002-get-copilot-audio-workle",
+    "input-003-get-health",
+    "input-004-get-state",
+    "input-005-get-brain",
+    "input-006-get-mode",
+    "input-007-get-transcription-mode",
+    "input-008-get-context",
+    "input-009-get-absent",
+    "input-010-post-speak-advice",
+    "input-011-post-speak-advice",
+    "input-012-get-settings",
+    "input-013-get-settings",
+    "input-014-get-settings",
+    "input-015-get-speak-advice",
+    "input-016-get-meeting-review"
+  ]
+}

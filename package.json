@@ -1,0 +1,47 @@
+{
+  "name": "nexus-echo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Copiloto local de reuniones: pauta, transcripción, sugerencias y grabación",
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "cargo run --locked --manifest-path rust/app/Cargo.toml --bin pilot",
+    "build": "npm run native:build && tsc",
+    "start": "cargo run --locked --manifest-path rust/app/Cargo.toml --bin pilot",
+    "test": "node scripts/test.mjs",
+    "typecheck": "tsc --noEmit",
+    "doctor": "node scripts/doctor.mjs",
+    "check:package": "node scripts/check-package.mjs",
+    "check": "npm run typecheck && npm test && npm run check:package",
+    "native:build": "node scripts/native-build.mjs",
+    "pretest": "npm run native:build",
+    "native:check": "node scripts/native-verify.mjs cargo"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.19",
+    "dotenv": "16.6.1",
+    "openai": "4.104.0",
+    "tsx": "4.22.4",
+    "typescript": "5.9.3",
+    "node-fetch": "2.7.0",
+    "zod": "3.25.76"
+  },
+  "files": [
+    "src/",
+    "dist/",
+    "services/",
+    "scripts/",
+    "docs/",
+    "examples/",
+    ".env.example",
+    "tsconfig.json",
+    "THIRD_PARTY_NOTICES.md",
+    "rust/",
+    "rust-toolchain.toml"
+  ]
+}

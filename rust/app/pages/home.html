@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Claw — Copiloto de llamada</title>
+<style>
+  :root {
+    --cyan: #00f0ff;
+    --magenta: #ff2fd0;
+    --mint: #6dffb8;
+    --blue: #9ac8ff;
+    --bg0: #05060a;
+    --panel-bg: rgba(12, 16, 24, 0.55);
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Cascadia Code", "SF Mono", Consolas, "Courier New", monospace;
+    background:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0, 240, 255, 0.08), transparent),
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 1px, transparent 1px, transparent 28px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 1px, transparent 1px, transparent 28px),
+      var(--bg0);
+    color: #d8e6ee;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    text-align: center;
+    padding: 20px;
+  }
+  h1 {
+    font-size: 1.3em;
+    margin-bottom: 4px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #eafcff;
+    text-shadow: 0 0 8px rgba(0, 240, 255, 0.6), 0 0 24px rgba(0, 240, 255, 0.25);
+  }
+  #status {
+    font-size: 0.95em;
+    color: var(--cyan);
+    margin-bottom: 10px;
+    min-height: 1.4em;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  #voiceViz { display: block; margin: 4px auto 16px; border-radius: 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(0, 240, 255, 0.2); box-shadow: 0 0 20px rgba(0, 240, 255, 0.08) inset; }
+  .row { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; justify-content: center; }
+  #toggle, #audioToggle, #ptt, #resetBtn, #deepBtn {
+    font-size: 0.95em;
+    padding: 11px 20px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    cursor: pointer;
+    background: rgba(0,0,0,0.3);
+    letter-spacing: 0.03em;
+    transition: box-shadow 0.15s, background 0.15s;
+  }
+  #toggle { color: var(--cyan); box-shadow: 0 0 10px rgba(0, 240, 255, 0.15); }
+  #toggle:hover { box-shadow: 0 0 18px rgba(0, 240, 255, 0.4); }
+  #toggle.on { color: #ff4a6a; background: rgba(255, 74, 106, 0.12); box-shadow: 0 0 18px rgba(255, 74, 106, 0.35); }
+  #audioToggle { color: var(--cyan); box-shadow: 0 0 10px rgba(0, 240, 255, 0.15); }
+  #audioToggle:hover { box-shadow: 0 0 18px rgba(0, 240, 255, 0.4); }
+  #audioToggle.off { color: #888; box-shadow: none; }
+  #ptt { color: var(--mint); box-shadow: 0 0 10px rgba(109, 255, 184, 0.15); }
+  #ptt:hover { box-shadow: 0 0 18px rgba(109, 255, 184, 0.4); }
+  #deepBtn { color: var(--blue); box-shadow: 0 0 10px rgba(154, 200, 255, 0.15); }
+  #deepBtn:hover { box-shadow: 0 0 18px rgba(154, 200, 255, 0.4); }
+  #resetBtn { color: #888; }
+  #resetBtn:hover { color: #ccc; box-shadow: 0 0 12px rgba(255,255,255,0.15); }
+  select, input[type=text] {
+    background: rgba(0,0,0,0.4); color: #d8e6ee; border: 1px solid rgba(0, 240, 255, 0.25);
+    border-radius: 6px; padding: 8px; font-size: 0.9em; font-family: inherit;
+  }
+  #labelPanel, #contextPanel, #adviceCard, #panels .panel { border: 1px solid rgba(0, 240, 255, 0.15); border-radius: 12px; padding: 14px; max-width: 640px; width: 100%; box-sizing: border-box; background: var(--panel-bg); backdrop-filter: blur(6px); box-shadow: 0 0 20px rgba(0,0,0,0.3); }
+  #labelPanel, #contextPanel, #adviceCard { margin-bottom: 16px; }
+  #labelPanel .label, #contextPanel .label, .panel .label { font-size: 0.75em; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px; opacity: 0.85; }
+  /* Consejo es lo único que importa de un vistazo durante la llamada — mucho más grande y
+     con glow propio, no un panel más entre cuatro iguales. */
+  #adviceCard { max-width: 680px; border-color: rgba(109, 255, 184, 0.35); box-shadow: 0 0 28px rgba(109, 255, 184, 0.12); }
+  #adviceCard .label { color: var(--mint); }
+  /* Layout de dos columnas: configuración fija a un costado, contenido de la llamada al
+     centro — nada se oculta, solo deja de competir por el mismo espacio vertical. */
+  .layout { display: flex; flex-direction: row; align-items: flex-start; gap: 24px; max-width: 1100px; width: 100%; text-align: left; }
+  #sidebar {
+    flex: 0 0 300px; max-width: 300px; box-sizing: border-box;
+    border: 1px solid rgba(0, 240, 255, 0.12); border-radius: 12px;
+    background: rgba(0,0,0,0.2); padding: 16px;
+    position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto;
+  }
+  .sidebarLabel { font-size: 0.85em; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 14px; }
+  #mainCol { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  @media (max-width: 900px) {
+    .layout { flex-direction: column; }
+    #sidebar { position: static; max-width: 100%; width: 100%; max-height: none; }
+  }
+  #contextInput {
+    width: 100%; min-height: 70px; resize: vertical; box-sizing: border-box;
+    background: rgba(0,0,0,0.4); color: #d8e6ee; border: 1px solid rgba(0, 240, 255, 0.25);
+    border-radius: 6px; padding: 8px; font-size: 0.9em; font-family: inherit;
+  }
+  #panels { max-width: 640px; width: 100%; text-align: left; display: flex; flex-direction: column; gap: 14px; }
+  .panel .content { font-size: 1.05em; white-space: pre-wrap; }
+  #advice { font-size: 1.3em; color: var(--mint); min-height: 1.6em; text-shadow: 0 0 10px rgba(109, 255, 184, 0.35); }
+  #deepInsight { font-size: 1.05em; color: var(--blue); min-height: 1.4em; }
+  #transcript { font-size: 0.9em; color: #889; max-height: 200px; overflow-y: auto; border-top: 1px solid rgba(0, 240, 255, 0.12); padding-top: 8px; }
+  #adviceLog { font-size: 0.9em; max-height: 220px; overflow-y: auto; border-top: 1px solid rgba(0, 240, 255, 0.12); padding-top: 8px; }
+  #adviceLog .entry { margin-bottom: 6px; }
+  #adviceLog .time { color: #666; margin-right: 6px; }
+  #adviceLog .tag { margin-right: 4px; }
+  #adviceLog .fast { color: var(--mint); }
+  #adviceLog .deep { color: var(--blue); }
+  #error { color: #ff6a6a; margin-top: 12px; }
+  .supportGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; text-align: left; }
+  .supportGrid section { border-top: 1px solid #28333f; padding-top: 8px; }
+  .supportGrid h3 { font-size: 0.8em; color: var(--blue); margin: 0 0 6px; }
+  .supportGrid p { margin: 0; white-space: pre-wrap; font-size: 0.95em; }
+  #warningText { color: #ffc47d; }
+  #askForm { display: flex; gap: 8px; width: 100%; margin-bottom: 16px; }
+  #askInput { flex: 1; min-width: 0; }
+  #memoryPanel ul { padding-left: 20px; font-size: 0.9em; }
+  #memoryPanel h3 { color: var(--blue); font-size: 0.85em; margin-bottom: 4px; }
+  #latency { font-size: 0.75em; color: #889; margin-top: 8px; }
+  @media (max-width: 600px) { .supportGrid { grid-template-columns: 1fr; } }
+  .hint { font-size: 0.8em; color: #667; max-width: 480px; }
+</style>
+</head>
+<body>
+  <h1>🦾 Claw — Copiloto de llamada</h1>
+  <div class="layout">
+    <aside id="sidebar">
+      <div class="sidebarLabel">⚙️ Configuración</div>
+      <p><a href="/settings">Configurar proveedores y modelos</a></p>
+
+      <div class="row" id="outputRow">
+        <label for="outDevice">Audífono para alertas críticas:</label>
+        <select id="outDevice"></select>
+      </div>
+      <div class="row" id="brainRow">
+        <label for="transcriptionSelect">Transcripción:</label><select id="transcriptionSelect"><option value="whisper">Whisper local</option><option value="realtime">API continua (pagada)</option></select><span id="transcriptionStatus"></span>
+        <p id="realtimePartial-yo" aria-live="polite"></p><p id="realtimePartial-cliente" aria-live="polite"></p>
+        <label for="brainSelect">Cerebro:</label>
+        <select id="brainSelect"></select>
+        <span id="brainStatus" class="hint" style="margin:0;"></span>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="autoAdvice" checked> Consejos automáticos</label>
+        <label><input type="checkbox" id="autoMemory" checked> Memoria automática</label>
+        <span id="automationStatus" class="hint"></span>
+        <button id="pendingAudioExport" type="button">Descargar audio pendiente</button>
+      </div>
+      <div class="row" id="modeRow">
+        <label for="modeSelect">Objetivo de la llamada:</label>
+        <select id="modeSelect"></select>
+      </div>
+      <div class="row hint">
+        Al apretar "Empezar a escuchar", Chrome te va a pedir <strong>tu micrófono</strong> y
+        después <strong>qué pestaña/pantalla compartir</strong> — elige la pestaña de la llamada
+        (o "Compartir audio" si es pantalla completa). Así el susurro del copiloto (en esta
+        pestaña) nunca puede colarse en lo que se transcribe.
+      </div>
+
+      <div id="clientPanel">
+        <div class="label">Cliente · memoria entre llamadas</div>
+        <input id="clientKey" type="text" maxlength="200" aria-label="Cliente y proyecto" placeholder="Proyecto / DemoProyecto / contacto" />
+        <button id="clientLoadBtn">Recuperar antecedentes</button>
+        <p class="hint">Usa el mismo nombre en cada reunión. Nueva llamada guarda los antecedentes. Déjalo vacío para mantener solo esta llamada.</p>
+        <details><summary>Antecedentes anteriores</summary><div id="previousMemory" style="white-space:pre-wrap;font-size:0.85em;"></div></details>
+      </div>
+      <div id="contextPanel">
+        <div class="label">Contexto de la llamada (quién es, en qué va el trato, qué se habló antes)</div>
+        <textarea id="contextInput" placeholder="Ej: Andy, dueño de una distribuidora de abarrotes. Segunda reunión — la primera quedó en que le mandábamos precios. Su principal duda es el costo mensual y si sirve para más de una bodega."></textarea>
+        <div class="row" style="margin-top:8px;">
+          <button id="contextSaveBtn">💾 Guardar contexto</button>
+        </div>
+        <div id="contextStatus" class="hint" style="margin:6px 0 0;"></div>
+      </div>
+
+      <div id="labelPanel">
+        <div class="label">Etiquetar "cliente" para esta llamada</div>
+        <div class="row">
+          <input type="text" id="clientLabelInput" placeholder="Nombre (ej. Andy)" />
+          <button id="clientLabelBtn">✅ Usar este nombre</button>
+          <button id="clientLabelClearBtn">✖️ Volver a "Desconocido"</button>
+        </div>
+        <div id="clientLabelStatus" class="hint" style="margin:6px 0 0;"></div>
+      </div>
+
+    </aside>
+
+    <main id="mainCol">
+      <div id="status">⏸️ pausado</div>
+      <canvas id="voiceViz" width="640" height="70"></canvas>
+
+      <div class="row" id="controlRow">
+        <button id="toggle">🎤 Empezar a escuchar</button>
+        <button id="audioToggle">🔊 Solo alertas críticas</button>
+        <button id="ptt">🆘 Ayuda escrita (espacio)</button>
+        <button id="deepBtn">🧠 Análisis profundo</button>
+        <button id="resetBtn">🔄 Nueva llamada</button>
+      </div>
+
+      <div id="adviceCard" class="panel">
+        <div class="label">Ahora en la llamada</div>
+        <div class="content" id="advice"></div>
+        <div class="supportGrid">
+          <section><h3>Pregunta útil</h3><p id="questionText">—</p></section>
+          <section><h3>Respuesta a objeción</h3><p id="objectionText">—</p></section>
+          <section><h3>Atención</h3><p id="warningText">—</p></section>
+        </div>
+        <div id="latency"></div>
+      </div>
+      <form id="askForm"><input id="askInput" type="text" maxlength="1000" aria-label="Consulta al acompañante" placeholder="¿Qué quedó pendiente? ¿Cómo respondo esta objeción?" /><button type="submit">Consultar</button></form>
+
+      <div id="panels">
+        <div id="memoryPanel" class="panel">
+          <div class="label">Memoria de la llamada · hechos y pendientes</div>
+          <div id="memorySummary" class="content">Esperando conversación.</div>
+          <h3>Necesidades</h3><ul id="memoryNeeds"></ul>
+          <h3>Objeciones vigentes</h3><ul id="memoryObjections"></ul>
+          <h3>Acuerdos confirmados</h3><ul id="memoryAgreements"></ul>
+          <h3>Próximos pasos</h3><ul id="memoryNextSteps"></ul>
+          <h3>Por confirmar</h3><ul id="memoryUnknowns"></ul>
+        </div>
+        <div class="panel">
+          <div class="label">🧠 Análisis profundo (cada ~30s, vía Claude — solo texto)</div>
+          <div class="content" id="deepInsight"></div>
+        </div>
+        <div class="panel">
+          <div class="label">Historial de esta llamada (por si te lo perdiste)</div>
+          <div class="content" id="adviceLog"></div>
+        </div>
+        <div class="panel">
+          <div class="label">Transcripción (local, este canal)</div>
+          <div class="content" id="transcript"></div>
+        </div>
+      </div>
+      <div id="error"></div>
+    </main>
+  </div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const speaker = params.get("speaker") || "mezcla";
+const listenOnly = speaker === "cliente";
+
+const statusEl = document.getElementById("status");
+const toggleEl = document.getElementById("toggle");
+const audioToggleEl = document.getElementById("audioToggle");
+const pttEl = document.getElementById("ptt");
+const deepBtnEl = document.getElementById("deepBtn");
+const resetEl = document.getElementById("resetBtn");
+const adviceEl = document.getElementById("advice");
+const deepInsightEl = document.getElementById("deepInsight");
+const transcriptEl = document.getElementById("transcript");
+const adviceLogEl = document.getElementById("adviceLog");
+
+// El susurro habla por defecto (es la razón de ser del copiloto) — este toggle lo silencia
+// sin cortar nada más: el consejo y el análisis profundo siguen llegando como texto igual.
+let audioEnabled = true;
+window.addEventListener("copilot-recording-start",()=>{stopAdviceAudio();});
+let activeCallId = "";
+let captureChunkMs = @@CHUNK_MS@@;
+let activeAdviceAudio = null;
+function stopAdviceAudio(){
+  const previous=activeAdviceAudio;
+  activeAdviceAudio=null;
+  previous?.pause();
+}
+window.addEventListener("copilot-leave-live",stopAdviceAudio);
+window.addEventListener("pagehide",stopAdviceAudio);
+function showAudioPolicy(policy) {
+  audioEnabled = policy === "critical";
+  audioToggleEl.textContent = audioEnabled ? "🔊 Solo alertas críticas" : "🔇 Solo texto";
+  audioToggleEl.classList.toggle("off", !audioEnabled);
+  if (!audioEnabled) stopAdviceAudio();
+}
+audioToggleEl.addEventListener("click", async () => {
+  try {
+    const res = await fetch("/audio-policy", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ policy: audioEnabled ? "off" : "critical" }) });
+    if (!res.ok) throw new Error("No se pudo cambiar la salida");
+  } catch (e) { errorEl.textContent = e.message; }
+});
+
+function showSupport(card) {
+  adviceEl.textContent = card ? card.focus || "" : "";
+  document.getElementById("questionText").textContent = card && card.question || "—";
+  document.getElementById("objectionText").textContent = card && card.objection || "—";
+  document.getElementById("warningText").textContent = card && card.warning || "—";
+}
+function showMemory(memory) {
+  document.getElementById("memorySummary").textContent = memory.summary || "Esperando conversación.";
+  for (const [key, id] of Object.entries({ needs: "memoryNeeds", objections: "memoryObjections", agreements: "memoryAgreements", nextSteps: "memoryNextSteps", unknowns: "memoryUnknowns" })) {
+    const list = document.getElementById(id);
+    list.replaceChildren();
+    for (const item of memory[key] || []) {
+      const li = document.createElement("li"); li.textContent = item; list.appendChild(li);
+    }
+  }
+}
+document.getElementById("clientLoadBtn").addEventListener("click", async () => {
+  try {
+    const res = await fetch("/client", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: document.getElementById("clientKey").value }) });
+    if (!res.ok) throw new Error(await res.text());
+    const result=await res.json();
+    if(!result.loaded&&!result.hasAgenda){
+      await window.copilotWorkflow?.openCatalog();
+      const status=document.getElementById("mr-status");
+      if(status)status.textContent=result.matches.length>1?"Hay varias coincidencias. Selecciona una pauta.":"No hay una pauta para este cliente. Selecciona una guardada o importa un archivo JSON.";
+    }
+  } catch (e) { errorEl.textContent = e.message; }
+});
+document.getElementById("askForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = document.getElementById("askInput");
+  if (!input.value.trim()) return;
+  try {
+    const res = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: input.value }) });
+    if (!res.ok) throw new Error(await res.text());
+    logToHistory("Tú", "fast", input.value); input.value = "";
+  } catch (e) { errorEl.textContent = e.message; }
+});
+
+// --- Visualizador de voz futurista: barras reales cuando el bot habla, "respiración" idle si no. ---
+const vizCanvas = document.getElementById("voiceViz");
+const vizCtx = vizCanvas.getContext("2d");
+let vizAudioCtx = null;
+let vizAnalyser = null;
+let vizSpeaking = false;
+
+function ensureVizGraph(audioEl) {
+  if (!vizAudioCtx) {
+    vizAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    vizAnalyser = vizAudioCtx.createAnalyser();
+    vizAnalyser.fftSize = 64;
+    vizAnalyser.smoothingTimeConstant = 0.75;
+  }
+  const source = vizAudioCtx.createMediaElementSource(audioEl);
+  source.connect(vizAnalyser);
+  vizAnalyser.connect(vizAudioCtx.destination);
+}
+
+function drawViz() {
+  requestAnimationFrame(drawViz);
+  const w = vizCanvas.width, h = vizCanvas.height;
+  vizCtx.clearRect(0, 0, w, h);
+  const barCount = 32;
+  const gap = 3;
+  const barWidth = w / barCount - gap;
+  let levels;
+  if (vizSpeaking && vizAnalyser) {
+    const data = new Uint8Array(vizAnalyser.frequencyBinCount);
+    vizAnalyser.getByteFrequencyData(data);
+    const step = data.length / barCount;
+    levels = new Array(barCount);
+    for (let i = 0; i < barCount; i++) levels[i] = data[Math.floor(i * step)] / 255;
+  } else {
+    const t = Date.now() / 1000;
+    levels = new Array(barCount);
+    for (let i = 0; i < barCount; i++) {
+      levels[i] = 0.06 + 0.04 * Math.sin(t * 1.6 + i * 0.5);
+    }
+  }
+  for (let i = 0; i < barCount; i++) {
+    const v = Math.max(0.03, levels[i]);
+    const barHeight = v * h;
+    const x = i * (barWidth + gap) + gap / 2;
+    const grad = vizCtx.createLinearGradient(0, h - barHeight, 0, h);
+    grad.addColorStop(0, vizSpeaking ? "#ff2fd0" : "#0a4a55");
+    grad.addColorStop(1, vizSpeaking ? "#00f0ff" : "#0a2a35");
+    vizCtx.fillStyle = grad;
+    if (vizSpeaking) {
+      vizCtx.shadowColor = "rgba(0, 240, 255, 0.6)";
+      vizCtx.shadowBlur = 6;
+    } else {
+      vizCtx.shadowBlur = 0;
+    }
+    vizCtx.fillRect(x, h - barHeight, barWidth, barHeight);
+  }
+}
+requestAnimationFrame(drawViz);
+
+function logToHistory(tag, cls, text) {
+  const time = new Date().toLocaleTimeString("es-CL", { hour12: false });
+  const entry = document.createElement("div");
+  entry.className = "entry";
+  const timeSpan = document.createElement("span");
+  timeSpan.className = "time";
+  timeSpan.textContent = time;
+  const tagSpan = document.createElement("span");
+  tagSpan.className = "tag " + cls;
+  tagSpan.textContent = tag;
+  entry.appendChild(timeSpan);
+  entry.appendChild(tagSpan);
+  entry.appendChild(document.createTextNode(text));
+  adviceLogEl.appendChild(entry);
+  adviceLogEl.scrollTop = adviceLogEl.scrollHeight;
+}
+const errorEl = document.getElementById("error");
+const outDeviceEl = document.getElementById("outDevice");
+const brainSelectEl = document.getElementById("brainSelect");
+const brainStatusEl = document.getElementById("brainStatus");
+const modeSelectEl = document.getElementById("modeSelect");
+const clientLabelInputEl = document.getElementById("clientLabelInput");
+const clientLabelBtnEl = document.getElementById("clientLabelBtn");
+const clientLabelClearBtnEl = document.getElementById("clientLabelClearBtn");
+const clientLabelStatusEl = document.getElementById("clientLabelStatus");
+async function loadAutomation(){const r=await fetch('/brain');const d=await r.json();document.getElementById('autoAdvice').checked=d.automaticAdvice;document.getElementById('autoMemory').checked=d.automaticMemory;}
+for(const id of ['autoAdvice','autoMemory'])document.getElementById(id).addEventListener('change',async()=>{
+  try{const r=await fetch('/brain',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({brain:brainSelectEl.value,autoAdvice:document.getElementById('autoAdvice').checked,autoMemory:document.getElementById('autoMemory').checked})});if(!r.ok)throw new Error((await r.json()).error);document.getElementById('automationStatus').textContent='Guardado para esta sesión';}
+  catch(e){document.getElementById('automationStatus').textContent=e.message;await loadAutomation();}
+});
+void loadAutomation().catch(()=>{});
+const contextInputEl = document.getElementById("contextInput");
+const contextSaveBtnEl = document.getElementById("contextSaveBtn");
+const contextStatusEl = document.getElementById("contextStatus");
+
+const sidebarEl = document.getElementById("sidebar");
+
+if (listenOnly) {
+  document.title = "Claw — Copiloto (canal: cliente)";
+  audioToggleEl.style.display = "none";
+  pttEl.style.display = "none";
+  deepBtnEl.style.display = "none";
+  resetEl.style.display = "none";
+  sidebarEl.style.display = "none";
+}
+
+// Contexto libre de la llamada: se manda como prefijo en cada prompt de consejo/análisis
+// (ver contextPrefix() del lado del server). Se repuebla al abrir por si quedó de antes.
+if (!listenOnly) {
+  fetch("/context").then((r) => r.json()).then((data) => {
+    contextInputEl.value = data.context || "";
+    contextInputEl.readOnly = !!data.contextFromAgenda;
+    contextSaveBtnEl.disabled = !!data.contextFromAgenda;
+    contextStatusEl.textContent = data.contextFromAgenda ? "Tomado de la pauta. Para cambiarlo, guarda una nueva versión de la pauta." : "";
+  }).catch(() => {});
+  contextSaveBtnEl.addEventListener("click", async () => {
+    try {
+      const response = await fetch("/context", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: contextInputEl.value }),
+      });
+      if (!response.ok) throw new Error((await response.json()).error || "No se pudo guardar");
+      contextStatusEl.textContent = "Guardado.";
+    } catch (e) {
+      contextStatusEl.textContent = "Error: " + e.message;
+    }
+  });
+}
+
+// Nombra manualmente el canal cliente para esta llamada.
+async function setClientLabel(name) {
+  try {
+    const res = await fetch("/label-client", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    const data = await res.json();
+    clientLabelStatusEl.textContent = data.current
+      ? "Usando \"" + data.current + "\" para lo no identificado en el canal cliente."
+      : "Sin etiqueta manual — vuelve a mostrar \"Desconocido\".";
+  } catch (e) {
+    clientLabelStatusEl.textContent = "Error: " + e.message;
+  }
+}
+clientLabelBtnEl.addEventListener("click", () => {
+  const name = clientLabelInputEl.value.trim();
+  if (!name) { clientLabelStatusEl.textContent = "Escribe un nombre primero."; return; }
+  setClientLabel(name);
+});
+clientLabelClearBtnEl.addEventListener("click", () => {
+  clientLabelInputEl.value = "";
+  setClientLabel("");
+});
+
+let listening = false;
+let lastAdviceAt=0,lastResponseMs=0,lastContextAge=null,lastInferenceUI=null,lastPerformanceUI=null;
+setInterval(()=>{if(!lastAdviceAt)return;document.getElementById('latency').textContent=
+  (lastInferenceUI?lastInferenceUI.provider+' · '+lastInferenceUI.model+' · ':'')+
+  'Consejo de hace '+Math.round((Date.now()-lastAdviceAt)/1000)+' s · modelo '+(lastResponseMs/1000).toFixed(1)+' s'+
+  (lastPerformanceUI?.captureEnd?' · turno→consejo '+((lastPerformanceUI.adviceComplete-lastPerformanceUI.captureEnd)/1000).toFixed(2)+' s · transcripción '+((lastPerformanceUI.transcriptAvailable-lastPerformanceUI.captureEnd)/1000).toFixed(2)+' s':'');},1000);
+let sinkId = localStorage.getItem("copilot_sink") || "";
+
+// Poblar selector de dispositivo de salida (para forzar el susurro SOLO al audífono, sin
+// depender de cuál sea la salida por defecto del sistema en ese momento).
+async function populateOutputs() {
+  if (listenOnly) return;
+  try {
+    const permissionStream=await navigator.mediaDevices.getUserMedia({ audio: true }); // revela labels de dispositivos
+    permissionStream.getTracks().forEach(t=>t.stop());
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const outputs = devices.filter((d) => d.kind === "audiooutput");
+    outDeviceEl.innerHTML = "";
+    for (const d of outputs) {
+      const opt = document.createElement("option");
+      opt.value = d.deviceId;
+      opt.textContent = d.label || d.deviceId;
+      if (d.deviceId === sinkId) opt.selected = true;
+      outDeviceEl.appendChild(opt);
+    }
+  } catch (e) {
+    if (!/permission|denied|notallowed/i.test(e.message)) errorEl.textContent = "No se pudo listar dispositivos de audio: " + e.message;
+  }
+}
+outDeviceEl.addEventListener("change", () => {
+  sinkId = outDeviceEl.value;
+  localStorage.setItem("copilot_sink", sinkId);
+});
+populateOutputs();
+
+// Selector de cerebro (Gemini API / Claude suscripción / Ollama local) — cambia en caliente
+// en el server, sin reiniciar el proceso ni cortar una llamada en curso.
+async function populateBrain() {
+  if (listenOnly) return;
+  try {
+    const res = await fetch("/brain");
+    const data = await res.json();
+    brainSelectEl.innerHTML = "";
+    for (const opt of data.options) {
+      const el = document.createElement("option");
+      el.value = opt.id;
+      el.textContent = opt.label + (opt.available ? "" : " — no disponible");
+      el.disabled = !opt.available;
+      if (opt.id === data.current) el.selected = true;
+      brainSelectEl.appendChild(el);
+    }
+    const current = data.options.find((o) => o.id === data.current);
+    brainStatusEl.textContent = current ? current.note : "";
+  } catch (e) {
+    brainStatusEl.textContent = "No se pudo leer el estado del cerebro.";
+  }
+}
+brainSelectEl.addEventListener("change", async () => {
+  const brain = brainSelectEl.value;
+  try {
+    const res = await fetch("/brain", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ brain }),
+    });
+    if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+    await populateBrain();
+  } catch (e) {
+    brainStatusEl.textContent = "Error al cambiar: " + e.message;
+  }
+});
+populateBrain();
+
+// Selector de objetivo/personalidad del susurro (cierre de venta / cuenta activa /
+// entrenamiento) — cambia el prompt en caliente, no afecta el carril de análisis profundo.
+async function populateMode() {
+  if (listenOnly) return;
+  try {
+    const res = await fetch("/mode");
+    const data = await res.json();
+    modeSelectEl.innerHTML = "";
+    for (const opt of data.options) {
+      const el = document.createElement("option");
+      el.value = opt.id;
+      el.textContent = opt.label;
+      if (opt.id === data.current) el.selected = true;
+      modeSelectEl.appendChild(el);
+    }
+  } catch (e) {
+    // silencioso: no es crítico si no carga, el server sigue con el modo por defecto
+  }
+}
+modeSelectEl.addEventListener("change", async () => {
+  const mode = modeSelectEl.value;
+  try {
+    const res = await fetch("/mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode }),
+    });
+    if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+  } catch (e) {
+    errorEl.textContent = "Error al cambiar objetivo del susurro: " + e.message;
+  }
+});
+populateMode();
+
+// Conversión de audio para Whisper.
+function encodeWAV(samples, sampleRate) {
+  if (rustAudio) return rustAudio.api.wav(samples, sampleRate).buffer;
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  function writeString(offset, str) {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  }
+  writeString(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeString(8, "WAVE");
+  writeString(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeString(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++, offset += 2) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return buffer;
+}
+
+function arrayBufferToBase64(buffer) {
+  let binary = "";
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+// Captura continua de audio crudo — es la única fuente de transcripción (Whisper corre del
+// lado del server). Debe coincidir con CHUNK_MS del server para que las ventanas de
+// reetiquetado por tiempo calcen.
+//
+// Dos capturas INDEPENDIENTES, sin VoiceMeeter ni ningún cable virtual:
+//   - "yo"      -> tu mic real, directo (getUserMedia normal).
+//   - "cliente" -> el audio de la pestaña/pantalla de la llamada, vía getDisplayMedia.
+// Al capturar la pestaña de la llamada específicamente (no "todo el sistema"), el susurro
+// del copiloto —que vive en OTRA pestaña— no puede colarse ahí ni por error: no es un tema
+// de qué dispositivo de salida esté seleccionado, es que Chrome ni le da acceso a ese audio.
+// Intervals are supplied by the server, so capture and configuration stay aligned.
+
+@@REALTIME@@
+let captureMode="whisper";
+const transcriptionSelect=document.getElementById('transcriptionSelect');
+fetch('/transcription-mode').then(r=>r.json()).then(data=>{captureMode=data.mode;transcriptionSelect.value=data.mode;transcriptionSelect.querySelector('[value="realtime"]').disabled=!data.realtimeAvailable;document.getElementById('transcriptionStatus').textContent=data.mode==='realtime'?'API continua; consume por canal de audio.':'Local; sin API de transcripción.';});
+transcriptionSelect.addEventListener('change',async()=>{try{if(listening||micCapture.ctx||callCapture.ctx)throw Error('Pausa ambos canales antes de cambiar.');const r=await fetch('/transcription-mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:transcriptionSelect.value})});if(!r.ok)throw Error('No se pudo activar transcripción');captureMode=transcriptionSelect.value;document.getElementById('transcriptionStatus').textContent=captureMode==='realtime'?'API continua activa; sin fallback automático.':'Whisper local seleccionado explícitamente.';}catch(error){transcriptionSelect.value=captureMode;errorEl.textContent=error.message;}});
+function makeCapture(tag) {
+  return { ctx: null, source: null, processor: null, samples: [], startMs: 0, interval: null, tag };
+}
+const micCapture = makeCapture("yo");
+const callCapture = makeCapture("cliente");
+const captureQueue = [];
+let rustAudio;
+let captureBusy = false;
+let captureFailure = '';
+let pendingWrites = Promise.resolve();
+let pendingAudioWrites = 0;
+let gapWrites = Promise.resolve();
+window.addEventListener('beforeunload',event=>{
+  if(listening||captureBusy||captureQueue.length||pendingAudioWrites){event.preventDefault();event.returnValue='';}
+});
+const audioDB = new Promise((resolve,reject) => {
+  const request = indexedDB.open('copilot-pending-audio',1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('chunks',{keyPath:'id'});
+  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(new Error('No se pudo abrir respaldo local de audio'));
+});
+// Attach rejection handler immediately, even before the first recording.
+audioDB.catch(()=>{});
+async function audioTransaction(mode,operation) {
+  const db=await audioDB;
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('chunks',mode);const request=operation(tx.objectStore('chunks'));
+    tx.oncomplete=()=>resolve(request.result);tx.onerror=()=>reject(new Error('No se pudo guardar audio pendiente'));tx.onabort=tx.onerror;
+  });
+}
+function recordGap(chunk,reason) {
+  const gap={callId:chunk.callId,id:chunk.id||crypto.randomUUID(),startMs:chunk.chunkStartMs,endMs:chunk.chunkEndMs||Date.now(),channel:chunk.speaker||'audio',reason};
+  gapWrites=gapWrites.catch(()=>{}).then(async()=>{
+    const r=await fetch('/capture-gap',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(gap)});
+    if(!r.ok&&r.status!==409)throw new Error('No se pudo registrar el intervalo incompleto');
+  });
+  gapWrites.catch(e=>{captureFailure=e.message;errorEl.textContent=e.message;});
+}
+function enqueueCapture(chunk) {
+  if(captureMode==='realtime'){chunk.id=crypto.randomUUID();chunk.source='realtime-backup';pendingAudioWrites++;pendingWrites=pendingWrites.catch(()=>{}).then(()=>audioTransaction('readwrite',store=>store.put(chunk))).catch(error=>{recordGap(chunk,'Falló respaldo local realtime');errorEl.textContent=error.message;}).finally(()=>pendingAudioWrites--);return;}
+  chunk.id=crypto.randomUUID();pendingAudioWrites++;
+  pendingWrites=pendingWrites.catch(()=>{}).then(async()=>{
+    let persisted=false;
+    try { await audioTransaction('readwrite',store=>store.put(chunk)); persisted=true; }
+    catch(e) { recordGap(chunk,'Falló respaldo local; pendiente solo en memoria');errorEl.textContent=e.message; }
+    if(persisted){const {audio,...metadata}=chunk;captureQueue.push(metadata);}else captureQueue.push(chunk);
+    void drainCaptures();
+  }).finally(()=>{pendingAudioWrites--;});
+}
+document.getElementById('pendingAudioExport').addEventListener('click',async()=>{
+  try {
+    await pendingWrites;const chunks=await audioTransaction('readonly',store=>store.getAll());
+    if(!chunks.length){errorEl.textContent='No hay audio pendiente en este navegador.';return;}
+    const url=URL.createObjectURL(new Blob([JSON.stringify({format:'copilot-pending-audio-v1',chunks})],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download='copiloto-audio-pendiente.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }catch(e){errorEl.textContent=e.message;}
+});
+async function recoverCaptureQueue() {
+  const saved=await audioTransaction('readonly',store=>store.getAll());
+  for(const chunk of saved.filter(c=>c.callId===activeCallId&&c.source!=='realtime-backup').sort((a,b)=>a.chunkStartMs-b.chunkStartMs))
+    if(!captureQueue.some(c=>c.id===chunk.id)){const {audio,...metadata}=chunk;captureQueue.push(metadata);}
+  if(saved.some(c=>c.callId!==activeCallId))errorEl.textContent='Hay audio pendiente de otra reunión guardado en este navegador; revisa el historial antes de borrar datos.';
+  if(captureQueue.length)void drainCaptures();
+}
+async function drainCaptures() {
+  if(captureMode==='realtime')return;
+  if (captureBusy) return;
+  captureBusy = true;
+  try {
+    while (captureQueue.length) {
+      const chunk=captureQueue[0];
+      if(chunk.callId!==activeCallId){captureFailure='Audio pendiente de otra llamada; se conserva el respaldo';break;}
+      const lag=Date.now()-chunk.chunkStartMs;
+      if(lag>15000)errorEl.textContent='Transcripción atrasada '+Math.round(lag/1000)+' s. El audio pendiente se conserva.';
+      const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),18000);
+      try {
+        const audioChunk=chunk.audio?chunk:await audioTransaction('readonly',store=>store.get(chunk.id));
+        if(!audioChunk)throw new Error('No se encontró respaldo del audio pendiente');
+        const res=await fetch('/transcribe-chunk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(audioChunk),signal:controller.signal});
+        if(!res.ok)throw new Error(res.status===409?'La llamada cambió; audio conservado':'Falló la transcripción; audio conservado');
+        await audioTransaction('readwrite',store=>store.delete(chunk.id));
+        captureQueue.shift();captureFailure='';
+      } catch(e) {
+        captureFailure=e.message;errorEl.textContent='Captura: '+e.message+' · Pausa y reanuda para reintentar.';
+        recordGap(chunk,'Resultado incierto de transcripción; respaldo local pendiente');break;
+      } finally {clearTimeout(timeout);}
+    }
+  } finally {captureBusy=false;}
+}
+
+function flushCapture(cap, final = false) {
+  if (!cap.ctx || cap.samples.length === 0) return;
+  const sampleRate = cap.ctx.sampleRate;
+  const startedAt = cap.startMs;
+  const totalLength = cap.samples.reduce((sum, a) => sum + a.length, 0);
+  const merged = new Float32Array(totalLength);
+  let offset = 0;
+  for (const chunk of cap.samples) {
+    merged.set(chunk, offset);
+    offset += chunk.length;
+  }
+  cap.samples = [];
+  cap.startMs = Date.now();
+
+  if (!totalLength) return;
+  if (rustAudio) {
+    if (!rustAudio.api.audible(merged)) return;
+  } else {
+    let energy = 0;
+    for (const sample of merged) energy += sample * sample;
+    if (Math.sqrt(energy / totalLength) < 0.0001) return;
+  }
+
+  if (!activeCallId) return;
+  // A delayed browser timer can accumulate more than the STT server's 15-second cap.
+  const maxFrames=Math.floor(sampleRate*10);
+  for(let offset=0;offset<merged.length;offset+=maxFrames){
+    const samples=merged.subarray(offset,Math.min(offset+maxFrames,merged.length));
+    const wavBuffer=encodeWAV(samples,sampleRate);
+    const chunkStartMs=startedAt+offset/sampleRate*1000;
+    enqueueCapture({audio:arrayBufferToBase64(wavBuffer),chunkStartMs,speaker:cap.tag,callId:activeCallId,
+      chunkEndMs:chunkStartMs+samples.length/sampleRate*1000});
+  }
+
+}
+
+async function wireCapture(cap, stream) {
+  cap.ctx = new AudioContext();
+  cap.samples=[];cap.startMs=Date.now();cap.stopping=false;
+  try {
+    if(captureMode==='realtime'){
+      cap.realtime=new RealtimeCapture(cap.tag,activeCallId,
+        text=>{document.getElementById('realtimePartial-'+cap.tag).textContent=text?cap.tag+' (provisional): '+text:'';},
+        error=>{errorEl.textContent=error.message+' · Sin fallback automático. Pausa y elige Whisper local si deseas cambiar.';recordGap({callId:activeCallId,chunkStartMs:cap.startMs,speaker:cap.tag},'Realtime interrumpido; revisar respaldo local');});
+    }
+    if (!rustAudio && window.copilotWasm) {
+      const [{api}, module] = await Promise.all([
+        window.copilotWasm(),
+        WebAssembly.compileStreaming(fetch('/copilot_pcm.wasm'))
+      ]);
+      rustAudio = {api, module};
+    }
+    await cap.ctx.audioWorklet.addModule('/copilot-audio-worklet.js');
+    cap.source=cap.ctx.createMediaStreamSource(stream);
+    cap.processor=new AudioWorkletNode(cap.ctx,'copilot-pcm',
+      rustAudio ? {processorOptions:{module:rustAudio.module}} : undefined);
+    cap.processor.port.onmessage=({data})=>{
+      if(data.samples){cap.samples.push(data.samples);cap.realtime?.observe(data.samples,cap.ctx.sampleRate);}
+      if(data.flushed&&cap.flushDone)cap.flushDone();
+    };
+    const silentGain=cap.ctx.createGain();silentGain.gain.value=0;
+    cap.source.connect(cap.processor);cap.processor.connect(silentGain);silentGain.connect(cap.ctx.destination);
+    cap.source._stream=stream;
+    await cap.ctx.resume();
+    cap.interval=setInterval(()=>flushCapture(cap),captureChunkMs);
+    if(cap.realtime)await cap.realtime.start(stream);
+  } catch(error){clearInterval(cap.interval);flushCapture(cap,true);await cap.realtime?.dispose();cap.realtime=null;stream.getTracks().forEach(t=>t.stop());await cap.ctx.close();cap.ctx=null;throw error;}
+}
+async function stopCapture(cap) {
+  if(cap.stopping)return cap.stopping;
+  if(!cap.ctx){cap.displayStream?.getTracks().forEach(t=>t.stop());cap.displayStream=null;return;}
+  cap.stopping=(async()=>{
+    clearInterval(cap.interval);cap.interval=null;
+    cap.source.disconnect();
+    await new Promise(resolve=>{
+      const timer=setTimeout(()=>{recordGap({callId:activeCallId,chunkStartMs:cap.startMs,speaker:cap.tag},'No se confirmó el último bloque de audio');resolve();},1500);
+      cap.flushDone=()=>{clearTimeout(timer);resolve();};cap.processor.port.postMessage({flush:crypto.randomUUID()});
+    });
+    flushCapture(cap,true);cap.flushDone=null;
+    let realtimeError;try{await cap.realtime?.stop();}catch(error){realtimeError=error;}cap.realtime=null;document.getElementById("realtimePartial-"+cap.tag).textContent="";
+    cap.processor.disconnect();cap.source._stream.getTracks().forEach(t=>t.stop());
+    cap.displayStream?.getTracks().forEach(t=>t.stop());cap.displayStream=null;
+    await cap.ctx.close();cap.ctx=null;cap.samples=[];if(cap.tag==='yo')window.copilotMicrophone?.idle();if(realtimeError)throw realtimeError;
+  })();
+  try {await cap.stopping;}finally{cap.stopping=null;}
+}
+
+async function startMicCapture() {
+  if (micCapture.ctx) return;
+  if (window.copilotWasm) await window.copilotWasm();
+  window.copilotMicrophone?.stopPreview();
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: window.copilotMicrophone?.constraints()||{ echoCancellation: false, autoGainControl: false, noiseSuppression: false },
+  });
+  try{await wireCapture(micCapture, stream);window.copilotMicrophone?.active(stream.getAudioTracks()[0]);}catch(error){stream.getTracks().forEach(t=>t.stop());throw error;}
+}
+
+/**
+ * Pide compartir la PESTAÑA (o pantalla) de la llamada — Chrome muestra el selector nativo.
+ * Elegir "Esta pestaña" en la ventana de Meet/Zoom-web es lo ideal: Chrome entrega SOLO el
+ * audio de esa pestaña, nada del resto del sistema ni de esta página del copiloto. Si la
+ * llamada corre en una app nativa (no en el navegador), elegir "Pantalla completa" y activar
+ * "Compartir audio del sistema" — ahí sí es una mezcla de todo el audio del sistema, así que
+ * conviene mantener "Salida del susurro" en un dispositivo específico (no el default) como
+ * respaldo para no capturarse a sí mismo en ese modo.
+ */
+async function selectMeetingDisplay(){
+  if(callCapture.displayStream?.getVideoTracks().some(t=>t.readyState==='live'))return callCapture.displayStream;
+  const stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true,selfBrowserSurface:'exclude'});
+  if(!stream.getAudioTracks().some(t=>t.readyState==='live')){stream.getTracks().forEach(t=>t.stop());throw Error('Selecciona la pantalla o pestaña de reunión e incluye su audio.');}
+  callCapture.displayStream=stream;callCapture.displaySurface=stream.getVideoTracks()[0]?.getSettings().displaySurface;
+  return stream;
+}
+
+async function startCallCapture() {
+  if (callCapture.ctx) return;
+  const stream = await selectMeetingDisplay();
+  const audioOnly = new MediaStream(stream.getAudioTracks());
+  if (audioOnly.getAudioTracks().length === 0) {
+    stream.getTracks().forEach(t=>t.stop());callCapture.displayStream=null;
+    throw new Error('No se compartió audio — al elegir qué compartir, activa "Compartir audio de la pestaña/sistema".');
+  }
+  try{await wireCapture(callCapture, audioOnly);}catch(error){stream.getTracks().forEach(t=>t.stop());callCapture.displayStream=null;throw error;}
+  // Si el usuario corta el compartir desde la barra de Chrome ("Dejar de compartir"),
+  // apagamos la captura en vez de quedar con un stream muerto.
+  audioOnly.getAudioTracks()[0].addEventListener("ended", () => {
+    if(callCapture.stopping)return;
+    errorEl.textContent='Se desconectó el audio del cliente. Pausa y reanuda para compartirlo otra vez.';
+    recordGap({callId:activeCallId,chunkStartMs:Date.now(),speaker:'cliente'},'Canal del cliente desconectado; cobertura posterior no confirmada');
+    void stopCapture(callCapture).then(updateStatus);
+  });
+}
+
+async function startChunkCapture() {
+  const res = await fetch("/state");
+  if (!res.ok) throw new Error("No se pudo recuperar la llamada");
+  const state = await res.json();
+  activeCallId = state.callId;
+  captureChunkMs = state.chunkMs;
+  captureMode=state.transcriptionMode||"whisper";document.getElementById("transcriptionSelect").value=captureMode;document.getElementById("transcriptionSelect").disabled=true;
+  await recoverCaptureQueue();
+  await startMicCapture();
+  await startCallCapture();
+}
+
+async function stopChunkCapture() {
+  const stopped=await Promise.allSettled([stopCapture(micCapture),stopCapture(callCapture)]);document.getElementById("transcriptionSelect").disabled=false;
+  const failure=stopped.find(result=>result.status==='rejected');if(failure)throw failure.reason;
+  await pendingWrites;
+  if(captureQueue.length&&!captureBusy)await drainCaptures();
+  while(captureBusy)await new Promise(r=>setTimeout(r,50));
+  await gapWrites;
+  if(captureQueue.length||captureFailure)throw new Error(captureFailure||'Audio pendiente; no se puede confirmar guardado completo');
+  statusEl.textContent=captureMode==='realtime'?'Finales guardados; respaldo de audio realtime conservado para revisión.':'Guardado completo';
+}
+
+function updateStatus() {
+  if (!listening) { statusEl.textContent = "⏸️ pausado"; return; }
+  statusEl.textContent = 'Micrófono: '+(micCapture.ctx?'conectado':'desconectado')+' · Cliente: '+(callCapture.ctx?'conectado':'desconectado');
+}
+
+async function playAdvice(base64) {
+  if(window.copilotScreenRecorder?.active && window.copilotScreenRecorder?.silenceAssistant) throw Error("Voz silenciada durante la grabación de audio del sistema.");
+  stopAdviceAudio();
+  const audioEl = new Audio("data:audio/wav;base64," + base64);
+  activeAdviceAudio = audioEl;
+  try {
+    ensureVizGraph(audioEl);
+  } catch (e) {
+    // Si el navegador no soporta Web Audio API o falla la conexión, seguimos sin visualizador.
+  }
+  audioEl.addEventListener("play", () => { vizSpeaking = true; });
+  audioEl.addEventListener("ended", () => { vizSpeaking = false; });
+  audioEl.addEventListener("pause", () => { vizSpeaking = false; });
+  try {
+    if (sinkId && typeof audioEl.setSinkId === "function") {
+      await audioEl.setSinkId(sinkId);
+    }
+  } catch (e) {
+    if(activeAdviceAudio===audioEl)errorEl.textContent = "No se pudo fijar el dispositivo de salida: " + e.message;
+  }
+  if(activeAdviceAudio!==audioEl)return;
+  if (vizAudioCtx && vizAudioCtx.state === "suspended") {
+    vizAudioCtx.resume().catch(() => {});
+  }
+  try{await audioEl.play();}
+  catch(error){if(activeAdviceAudio!==audioEl&&error.name==="AbortError")return;throw error;}
+}
+
+if (!listenOnly) {
+  const es = new EventSource("/events");
+  const renderMessage = (ev) => {
+    if (ev.data.startsWith(":")) return;
+    let obj;
+    try { obj = JSON.parse(ev.data); } catch { return; }
+    window.dispatchEvent(new CustomEvent("copilot-event", { detail: obj }));
+    if (obj.audioPolicy) showAudioPolicy(obj.audioPolicy);
+    if (obj.clientKey !== undefined) document.getElementById("clientKey").value = obj.clientKey;
+    if (obj.previousMemory) {
+      const memory = obj.previousMemory;
+      document.getElementById("previousMemory").textContent = [memory.summary,
+        ...memory.needs.map((s) => "Necesidad: " + s), ...memory.objections.map((s) => "Objeción anterior: " + s),
+        ...memory.agreements.map((s) => "Acuerdo anterior: " + s), ...memory.nextSteps.map((s) => "Pendiente anterior: " + s),
+        ...memory.unknowns.map((s) => "Por confirmar: " + s)].filter(Boolean).join("\n") || "Sin antecedentes guardados.";
+    }
+    if (obj.performance?.adviceComplete) lastPerformanceUI=obj.performance;
+    if (obj.inference) lastInferenceUI=obj.inference;
+    if (obj.memory) showMemory(obj.memory);
+    if (obj.context !== undefined && (!activeCallId || obj.callId === activeCallId || obj.reset || obj.state)) {
+      contextInputEl.value = obj.context;
+      const fromAgenda = !!obj.contextFromAgenda;
+      contextInputEl.readOnly = fromAgenda;
+      contextSaveBtnEl.disabled = fromAgenda;
+      contextStatusEl.textContent = fromAgenda ? "Tomado de la pauta. Para cambiarlo, guarda una nueva versión de la pauta." : "";
+    }
+    if (obj.state || obj.reset) {
+      if (activeCallId && activeCallId !== obj.callId) {
+        captureQueue.length = 0;
+        micCapture.samples = []; callCapture.samples = [];
+        micCapture.startMs = Date.now(); callCapture.startMs = Date.now();
+        transcriptEl.textContent = ""; adviceLogEl.textContent = ""; deepInsightEl.textContent = "";
+        stopAdviceAudio();
+        document.getElementById("clientKey").value = "";
+        document.getElementById("previousMemory").textContent = "";
+      }
+      activeCallId = obj.callId;
+      if (obj.chunkMs) captureChunkMs = obj.chunkMs;
+      if (obj.context !== undefined) contextInputEl.value = obj.context;
+      if (obj.state) transcriptEl.textContent = "";
+      showSupport(obj.support || null);
+    }
+    if (obj.advice) {
+      showSupport(obj.support || { focus: obj.advice });
+      logToHistory("⚡", "fast", obj.advice);
+      if(obj.adviceAt)lastAdviceAt=obj.adviceAt;
+      if(obj.inference)lastInferenceUI=obj.inference;
+      if(obj.responseMs!==undefined)lastResponseMs=obj.responseMs;
+      if(obj.contextAgeMs!==undefined)lastContextAge=obj.contextAgeMs;
+    } else if (obj.silent) {
+      adviceEl.textContent = "🤫";
+    } else if (obj.transcriptSegments) {
+      for (const seg of obj.transcriptSegments) {
+        const label = seg.speaker && seg.speaker !== "mezcla" ? "[" + seg.speaker + "] " : "";
+        transcriptEl.textContent += label + seg.text + "\n";
+      }
+      transcriptEl.scrollTop = transcriptEl.scrollHeight;
+    } else if (obj.deepInsight) {
+      deepInsightEl.textContent = obj.deepInsight;
+      logToHistory("🧠", "deep", obj.deepInsight);
+    } else if (obj.error) {
+      errorEl.textContent = obj.error;
+    }
+    if (obj.audio && obj.critical && audioEnabled && !document.getElementById("cw-live")?.hidden) playAdvice(obj.audio).catch(e=>{errorEl.textContent=e.message;});
+  };
+  
+const readingPanel=document.createElement('div');readingPanel.id='advice-reading-controls';
+readingPanel.innerHTML='<p id="advice-queue-status" role="status">El consejo permanecerá hasta que decidas cambiarlo.</p><button id="advice-next" type="button">Ver siguiente consejo</button> <button id="advice-read" type="button">Escuchar este consejo</button><p>La voz automática avisa solo riesgos críticos. Los consejos normales se escuchan con este botón.</p>';
+document.getElementById('adviceCard').append(readingPanel);
+let readingQueue=[],displayedSupport=null,shownAdvice=false,lastClientVoice=0,clientSpeaking=false,readingEpoch=0,readPending=false;
+window.addEventListener('copilot-leave-live',()=>{readingEpoch++;});
+const queueLabel=()=>{document.getElementById('advice-queue-status').textContent=readingQueue.length?'Hay un consejo nuevo pendiente. El actual no cambiará hasta que pulses Ver siguiente.':'El consejo permanece visible. Puedes leerlo o escucharlo a tu ritmo.';};
+function presentReading(item){displayedSupport=item.support||{focus:item.advice};shownAdvice=true;renderMessage({data:JSON.stringify(item)});queueLabel();}
+window.addEventListener('copilot-speaking',event=>{if(event.detail.channel==='cliente'){clientSpeaking=event.detail.speaking;lastClientVoice=Date.now();}});
+es.onmessage=ev=>{
+  let item;try{item=JSON.parse(ev.data);}catch{return renderMessage(ev);}
+  if(item.reset){readingQueue=[];displayedSupport=null;shownAdvice=false;clientSpeaking=false;lastClientVoice=0;readingEpoch++;queueLabel();}
+  if(item.state){if(shownAdvice&&displayedSupport)item.support=displayedSupport;else if(item.support){displayedSupport=item.support;shownAdvice=true;}}
+  if(item.advice){
+    if(item.manual||item.support?.critical){readingQueue=[];presentReading(item);return;}
+    readingQueue=[item];queueLabel();
+    if(!shownAdvice&&!clientSpeaking&&Date.now()-lastClientVoice>1500){const next=readingQueue.pop();presentReading(next);}return;
+  }
+  renderMessage({data:JSON.stringify(item)});
+};
+setInterval(()=>{if(!shownAdvice&&readingQueue.length&&!clientSpeaking&&Date.now()-lastClientVoice>1500){const next=readingQueue.pop();presentReading(next);}},500);
+document.getElementById('advice-next').onclick=()=>{if(!readingQueue.length){queueLabel();return;}const next=readingQueue.pop();readingQueue=[];presentReading(next);};
+document.getElementById('advice-read').onclick=async()=>{
+  if(readPending)return;
+  const card=displayedSupport;const text=card&&(card.warning||card.question||card.focus||card.objection);
+  if(!text){document.getElementById('advice-queue-status').textContent='Todavía no hay un consejo para escuchar.';return;}
+  readPending=true;const epoch=readingEpoch,visibleCard=displayedSupport;const button=document.getElementById('advice-read');button.disabled=true;
+  try{const response=await fetch('/speak-advice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});if(!response.ok)throw Error('No se pudo generar voz; revisa la salida de audio.');const value=await response.json();if(epoch===readingEpoch&&visibleCard===displayedSupport)await playAdvice(value.audio);}
+  catch(error){if(epoch===readingEpoch)document.getElementById('advice-queue-status').textContent=error.message;}finally{readPending=false;button.disabled=false;}
+};
+
+}
+
+toggleEl.addEventListener("click", () => {
+  listening = !listening;
+  toggleEl.classList.toggle("on", listening);
+  toggleEl.textContent = listening ? "⏸ Detener" : "🎤 Empezar a escuchar";
+  if (listening) {
+    startChunkCapture().catch((e) => {
+      errorEl.textContent = "No se pudo capturar audio: " + e.message;
+      // Si falló a medio camino (ej. canceló el selector de pantalla tras dar el mic),
+      // no dejar half-listening: apagar todo y volver el botón a su estado inicial.
+      void stopChunkCapture().catch(e=>{errorEl.textContent=e.message;});
+      listening = false;
+      toggleEl.classList.remove("on");
+      toggleEl.textContent = "🎤 Empezar a escuchar";
+      updateStatus();
+    });
+  } else {
+    void stopChunkCapture().then(()=>{statusEl.textContent='Guardado completo';}).catch(e=>{errorEl.textContent=e.message;});
+  }
+  updateStatus();
+});
+
+if (!listenOnly) {
+  pttEl.addEventListener("click", () => {
+    fetch("/push-to-talk", { method: "POST" }).catch(() => {});
+  });
+  deepBtnEl.addEventListener("click", () => {
+    fetch("/deep-analysis", { method: "POST" }).catch(() => {});
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.code === "Space" && e.target === document.body) {
+      e.preventDefault();
+      fetch("/push-to-talk", { method: "POST" }).catch(() => {});
+    }
+  });
+  resetEl.addEventListener("click", async () => {
+    if (!confirm("¿Empezar una llamada nueva? Se borra el contexto de la anterior.")) return;
+    try {await stopChunkCapture();listening=false;updateStatus();}catch(e){errorEl.textContent=e.message;return;}
+    fetch("/reset", { method: "POST" }).then((res) => {
+      if (!res.ok) throw new Error("No se pudo guardar y cerrar la llamada anterior");
+      transcriptEl.textContent = "";
+      adviceEl.textContent = "";
+      deepInsightEl.textContent = "";
+      adviceLogEl.textContent = "";
+      errorEl.textContent = "";
+      clientLabelInputEl.value = "";
+      clientLabelStatusEl.textContent = "";
+      contextInputEl.value = "";
+      contextStatusEl.textContent = "";
+    }).catch((e) => { errorEl.textContent = e.message; });
+  });
+}
+window.copilotCapture={
+  selectDisplay:selectMeetingDisplay,
+  recordingSources:()=>({micstream:micCapture.source?._stream,callstream:callCapture.source?._stream,displayStream:callCapture.displayStream,callAudioIsTab:callCapture.displaySurface==='browser',callId:activeCallId}),
+  status:()=>({microphone:!!micCapture.ctx,call:!!callCapture.ctx,listening,transcriptionFailed:!!(micCapture.realtime?.failed||callCapture.realtime?.failed)}),
+  audio:policy=>{audioEnabled=policy!=="off";showAudioPolicy(policy);},
+  start:async()=>{try{await startChunkCapture();listening=true;updateStatus();}catch(error){await stopChunkCapture().catch(()=>{});listening=false;updateStatus();throw error;}},
+  pause:async()=>{listening=false;updateStatus();await stopChunkCapture();}
+};
+</script>
+<style>
+#meeting-review-panel { min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere; }
+#meeting-review-panel input,#meeting-review-panel select,#meeting-review-panel textarea {box-sizing:border-box;max-width:100%;background:#151e2d;color:#e9eef5;border:1px solid #657080;padding:8px;}
+#meeting-review-panel button{max-width:100%;white-space:normal;margin:4px;}
+@media(max-width:700px){.mainCol{min-width:0!important;width:100%!important;max-width:100%!important;}canvas,.voiceViz{max-width:100%!important;}.controlRow{flex-wrap:wrap!important;}#meeting-review-panel input,#meeting-review-panel select{width:100%;} }
+</style><section id="meeting-review-panel" style="padding:16px;border:1px solid #657080;margin:16px;border-radius:12px">
+<h2>Revisión de reunión contra pauta</h2>
+<p>Se utiliza el proveedor seleccionado en Ajustes: suscripción ChatGPT o API con facturación por tokens. Se procesan pauta y transcripción completas; sin cambio automático de proveedor. Confirma permisos de uso de datos antes de revisar.</p>
+<label>Cliente <input id="mr-client" placeholder="DemoCliente"></label> <button id="mr-auto">Buscar pauta automáticamente</button>
+<label id="mr-import-agenda">Importar pauta JSON <input type="file" id="mr-agenda-file" accept=".json,application/json"></label>
+<select id="mr-catalog" aria-label="Pautas guardadas"></select><button id="mr-select">Cargar pauta</button>
+<p id="mr-status" role="status"></p>
+<label>Propósito <select id="mr-purpose"><option value="descubrimiento">Descubrimiento</option><option value="propuesta">Propuesta</option><option value="negociacion">Negociación</option><option value="seguimiento">Seguimiento</option><option value="practica">Práctica</option><option value="tecnica">Técnica</option></select></label>
+<label>Objetivos (uno por línea)<textarea id="mr-objectives" style="width:100%;min-height:140px"></textarea></label>
+<label>Contexto y resultado esperado<textarea id="mr-context" style="width:100%;min-height:100px"></textarea></label>
+<button id="mr-save">Confirmar y guardar versión de pauta</button>
+<label>Transcripción importada (una intervención por línea; Nombre: texto)<textarea id="mr-transcript" style="width:100%;min-height:120px"></textarea></label>
+<label>Cobertura <input id="mr-coverage" value="Importación; confirmar si es completa y atribuciones de hablantes."></label>
+<button id="mr-import">Importar / reemplazar transcripción</button><button id="mr-review">Revisar reunión</button><button id="mr-cancel">Cancelar revisión</button>
+<button id="mr-refresh">Actualizar informe</button><button id="mr-export">Exportar informe JSON</button><button id="mr-speak">Leer resumen (voz del navegador)</button>
+<div id="mr-report"></div><details><summary>Fuentes de evidencia</summary><div id="mr-sources"></div></details>
+</section>
+<script>
+(()=>{let state=null;let dirty=false;let selectedCall="current"; const el=id=>document.getElementById('mr-'+id);const status=t=>el('status').textContent=t;
+async function api(action,body){const r=await fetch('/meeting-review/'+selectedCall+(action?'/'+action:''),body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const d=await r.json();if(!r.ok)throw Error(d.error);return d;}
+function node(tag,text,parent){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;}
+function render(){const root=el('report');root.replaceChildren();const sources=el('sources');sources.replaceChildren();const allSources=new Map(state.segments.map(s=>[s.id,s]));for(const r of state.reviews)for(const s of r.snapshot.segments)allSources.set(s.id,s);for(const s of allSources.values()){const n=node('p',s.speaker+': '+s.text,sources);n.id='mr-segment-'+s.id;}
+for(const review of state.reviews.slice().reverse()){node('h3','Revisión '+review.status+(review.stale?' · DESACTUALIZADA':''),root);if(review.provider)node('p','Proveedor de esta revisión: '+review.provider,root);if(review.error)node('p',review.error,root);if(!review.report)continue;const report=review.report;node('p',report.summary,root);node('p','Cobertura: '+report.coverage,root);const table=document.createElement('table');table.style.width='100%';table.style.borderCollapse='collapse';const header=node('tr','',table);for(const t of ['Objetivo','Estado','Fundamento'])node('th',t,header);for(const o of report.objectiveResults){const row=node('tr','',table);node('td',review.snapshot.agenda?.objectives.find(x=>x.id===o.objectiveId)?.text||o.objectiveId,row);node('td',o.status.replaceAll('_',' '),row);node('td',o.rationale,row);}root.append(table);
+const evidence=items=>{for(const e of items){const a=node('a',e.speaker+': “'+e.quote+'”',root);a.href='#mr-segment-'+e.segmentId;node('br','',root);}};
+for(const o of report.objectiveResults){node('h4',(review.snapshot.agenda?.objectives.find(x=>x.id===o.objectiveId)?.text||o.objectiveId)+' · '+o.status,root);node('p',o.rationale,root);evidence(o.evidence);node('p','Incertidumbres: '+o.uncertainties.join('; ')+' Próxima pregunta: '+o.nextQuestion,root);}
+for(const s of report.strengths){node('p','Fortaleza: '+s.observation,root);evidence(s.evidence);}for(const i of report.improvements){node('p','Mejora '+i.priority+': '+i.observation,root);evidence(i.evidence);node('p','Frase alternativa: '+i.alternative,root);}for(const c of report.commitments){node('p','Compromiso: '+c.action+' · '+(c.owner||'responsable pendiente')+' · '+(c.date||'fecha pendiente'),root);evidence(c.evidence);}node('p','Pendientes: '+report.unknowns.join('; '),root);}}
+async function refresh(){state=await api();const a=state.agenda;if(!dirty){el('client').value=a?.client||el('client').value;el('purpose').value=a?.purpose||'descubrimiento';el('context').value=a?.context||'';el('objectives').value=a?.objectives.map(o=>o.text).join('\n')||'';}render();window.dispatchEvent(new CustomEvent('review-state',{detail:state}));status(state.provider+' · '+state.segments.length+' segmentos'+(state.agenda&&!state.agenda.objectives.length?' · Pauta sin objetivos: completa y confirma objetivos para medir cumplimiento.':''));}
+async function refreshCatalog(){
+  const response=await fetch('/meeting-review/catalog',{cache:'no-store'});
+  if(!response.ok)throw Error('No se pudo cargar la biblioteca de pautas.');
+  const list=await response.json();
+  const catalog=el('catalog'), previous=catalog.value;
+  catalog.replaceChildren();
+  const placeholder=node('option',list.length?'Selecciona una pauta':'No hay pautas guardadas',catalog);
+  placeholder.value='';
+  for(const item of list){const option=node('option',item.label,catalog);option.value=item.id;}
+  if(list.some(item=>item.id===previous))catalog.value=previous;
+  el('select').disabled=!catalog.value;
+  catalog.onchange=()=>{el('select').disabled=!catalog.value;};
+}
+async function agendaSelected(){
+  dirty=false;
+  await refresh();
+  window.dispatchEvent(new CustomEvent('review-agenda-selected',{detail:state}));
+  status('Pauta cargada. Revisa los objetivos.');
+}
+const bind=(id,fn)=>el(id).onclick=()=>Promise.resolve().then(fn).catch(e=>status(e.message));
+bind('auto',async()=>{const d=await api('auto',{client:el('client').value});if(d.loaded){await agendaSelected();return;}await refreshCatalog();status(d.matches.length>1?'Hay varias coincidencias. Selecciona una pauta de la lista.':'No se cargó una pauta automáticamente. Selecciona una de la lista o importa un archivo JSON.');});
+bind('select',async()=>{if(!el('catalog').value)return;await api('select',{name:el('catalog').value,client:el('client').value});await agendaSelected();});bind('save',async()=>{await api('agenda',{client:el('client').value,purpose:el('purpose').value,context:el('context').value,objectives:el('objectives').value.split('\n').filter(t=>t.trim()).map((text,i)=>({id:state.agenda?.objectives[i]?.id||'objetivo-'+(i+1),text:text.trim(),priority:state.agenda?.objectives[i]?.priority||2}))});dirty=false;await refresh();window.dispatchEvent(new CustomEvent('review-agenda-confirmed',{detail:state}));});bind('import',async()=>{await api('transcript-import',{text:el('transcript').value,coverage:el('coverage').value});await refresh();window.dispatchEvent(new CustomEvent('review-imported',{detail:state}));});bind('review',async()=>{const d=await api('reviews',{});status('Revisión '+d.status+'. Actualiza para ver resultado.');});bind('cancel',async()=>{await api('cancel',{});await refresh();});bind('refresh',refresh);bind('export',()=>{const r=state.reviews.slice().reverse().find(r=>r.status==='completed');if(!r)throw Error('No hay informe');const url=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='revision-'+r.id+'.json';a.click();URL.revokeObjectURL(url);});bind('speak',()=>{const r=state.reviews.slice().reverse().find(r=>r.status==='completed'&&!r.stale);if(!r)throw Error('No hay resumen vigente');speechSynthesis.speak(new SpeechSynthesisUtterance(r.report.spokenSummary));});
+el('agenda-file').onchange=async()=>{
+  const input=el('agenda-file'),file=input.files[0];
+  if(!file)return;
+  input.disabled=true;
+  try{
+    if(file.size>500000)throw Error('La pauta debe pesar menos de 500 KB.');
+    let agenda;
+    try{agenda=JSON.parse((await file.text()).replace(/^﻿/,''));}
+    catch{throw Error('El archivo no contiene JSON válido.');}
+    if(!agenda||typeof agenda.client!=='string'||!agenda.client.trim()||!Array.isArray(agenda.objectives))
+      throw Error('La pauta JSON debe incluir cliente y objetivos.');
+    await api('agenda',agenda);
+    await agendaSelected();
+    await refreshCatalog();
+  }catch(e){status(e.message);}
+  finally{input.value='';input.disabled=false;}
+};
+window.reviewPanel={refresh,refreshCatalog,isCurrent:()=>selectedCall==='current',selectCall:async id=>{selectedCall=id;dirty=false;await refresh();},state:()=>state};
+for(const id of ['client','purpose','objectives','context'])el(id).oninput=()=>{dirty=true;};
+refreshCatalog().catch(e=>status(e.message));refresh().catch(e=>status(e.message));
+window.addEventListener('copilot-event',e=>{const d=e.detail;if(d.reset||d.reviewCompleted||d.reviewFailed)refresh().catch(err=>status(err.message));});
+})();
+</script>
+@@WORKFLOW@@
+@@RECORDER@@
+</body>
+</html>

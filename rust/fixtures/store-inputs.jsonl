@@ -1,0 +1,34 @@
+{"fn": "mergeMemoryLists", "args": [[], []]}
+{"fn": "mergeMemoryLists", "args": [["a", "b"], ["a", "c"]]}
+{"fn": "mergeMemoryLists", "args": [["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19"], ["0", "nuevo"]]}
+{"fn": "mergeMemoryLists", "args": [["\ud83d\ude00", " x "], ["\ud83d\ude00", {"$utf16": [55296]}]]}
+{"fn": "preferredMemorySummary", "args": ["", "previo"]}
+{"fn": "preferredMemorySummary", "args": ["nuevo", "previo"]}
+{"fn": "preferredMemorySummary", "args": [{"$utf16": [55296]}, "\ud83d\ude00"]}
+{"fn": "archiveText", "args": [""]}
+{"fn": "archiveText", "args": ["hola"]}
+{"fn": "archiveText", "args": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d\ude00"]}
+{"fn": "archiveText", "args": ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ud83d\ude00"]}
+{"fn": "archiveText", "args": [{"$utf16": [55296]}]}
+{"fn": "archiveText", "args": ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]}
+{"fn": "storedStringTail", "args": [null]}
+{"fn": "storedStringTail", "args": [{}]}
+{"fn": "storedStringTail", "args": [false]}
+{"fn": "storedStringTail", "args": ["texto"]}
+{"fn": "storedStringTail", "args": [[]]}
+{"fn": "storedStringTail", "args": [["x", false, null, {"$utf16": [65]}, "\ud83d\ude00", {"$utf16": [55296]}, "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17"]]}
+{"fn": "preservedProgressKeys", "args": [["x", "y"], ["x"], ["igual"], ["x"], ["igual"]]}
+{"fn": "preservedProgressKeys", "args": [["x", "y"], ["x"], ["nuevo"], ["x"], ["antes"]]}
+{"fn": "preservedProgressKeys", "args": [["x"], ["x"], [], ["x"], []]}
+{"fn": "captureGapCoverage", "args": [[], [], [], []]}
+{"fn": "captureGapCoverage", "args": [["yo"], [0], [100], ["corte"]]}
+{"fn": "captureGapCoverage", "args": [["cliente", "yo"], [1e+21, -0.0], [1e-07, 50], ["a", "b"]]}
+{"fn": "captureGapCoverage", "args": [["yo"], [], [], []]}
+{"fn": "validTranscriptEntry", "args": ["yo", "hola", 1]}
+{"fn": "validTranscriptEntry", "args": ["", "", 0]}
+{"fn": "validTranscriptEntry", "args": ["yo", "hola", {"$num": "NaN"}]}
+{"fn": "validTranscriptEntry", "args": ["yo", "hola", {"$num": "Infinity"}]}
+{"fn": "validTranscriptEntry", "args": [false, "hola", 1]}
+{"fn": "validTranscriptEntry", "args": ["yo", null, 1]}
+{"fn": "validTranscriptEntry", "args": ["yo", "hola", {"$object": {"$num": "-0"}}]}
+{"fn": "validTranscriptEntry", "args": ["yo", "hola", {"$num": "-0"}]}

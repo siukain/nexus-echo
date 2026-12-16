@@ -1,0 +1,11 @@
+[request]
+method = "POST"
+path = "/speak-advice"
+body = '{"text":""}'
+
+[request.headers]
+Content-Type = "application/json"
+
+[response]
+status = 400
+optional_headers = []
