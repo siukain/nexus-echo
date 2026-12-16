@@ -1,0 +1,52 @@
+name: Validate
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pilot-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/check-public.mjs
+      - name: Prepare media tools for synthetic tests
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
+          ffmpeg -version
+          ffprobe -version
+      - run: cargo build --bin capture-worker --locked --manifest-path tmp/nexus-echo/Cargo.toml
+      - run: cargo test --locked --manifest-path tmp/nexus-echo/Cargo.toml
+      - run: node --test tmp/nexus-echo/client_memory.test.mjs
+      - run: node scripts/test-pilot-synthetic.mjs
+      - run: node scripts/pilot-desktop.mjs --build-only
+      - name: Verify isolated server restart
+        run: cargo test --locked --manifest-path tmp/nexus-echo/Cargo.toml --bin nexus-echo -- --ignored isolated_server_restart
+        env:
+          GPUI_EVAL_PROFILE: isolated-test
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: npm run native:check
+      - run: python -m py_compile services/transcription.py services/tts.py
