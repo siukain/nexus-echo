@@ -1,3 +1,4 @@
+use crate::theme;
 use gpui::{
     Bounds, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Role, ScrollHandle,
     canvas, div, fill, point, prelude::*, px, rgb, size,
@@ -48,9 +49,9 @@ impl Scrollbar {
             .h_full()
             .flex_shrink_0()
             .border_1()
-            .border_color(rgb(0xffffff))
+            .border_color(rgb(theme::SURFACE))
             .rounded_md()
-            .focus_visible(|style| style.border_color(rgb(0x174c87)))
+            .focus_visible(|style| style.border_color(rgb(theme::ACCENT_HOVER)))
             .on_key_down(move |event, window, cx| {
                 let offset = key_scroll.offset().y;
                 let page = key_scroll.bounds().size.height * 0.9;
@@ -85,8 +86,8 @@ impl Scrollbar {
                         let Some(thumb_bounds) = thumb(bounds, &paint_scroll) else {
                             return;
                         };
-                        window.paint_quad(fill(bounds, rgb(0xe8eef5)));
-                        window.paint_quad(fill(thumb_bounds, rgb(0x667e9b)));
+                        window.paint_quad(fill(bounds, rgb(theme::RAIL)));
+                        window.paint_quad(fill(thumb_bounds, rgb(theme::THUMB)));
                         let drag_start = drag.clone();
                         let down_scroll = paint_scroll.clone();
                         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, _| {

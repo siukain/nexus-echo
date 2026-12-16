@@ -1,3 +1,4 @@
+use crate::theme;
 use super::{
     Demo,
     capture_ui::{ScrollButtons, choice},
@@ -599,7 +600,7 @@ impl Demo {
             .gap_2()
             .p_2()
             .rounded_lg()
-            .bg(rgb(0xeaf2fb))
+            .bg(rgb(theme::SELECTED))
             .child(
                 div()
                     .id("live-transcription-status")
@@ -656,7 +657,7 @@ impl Demo {
             .as_ref()
             .map(|s| crate::ui_format!("{} · proceso {}","{} · process {}", s.name, s.pid))
             .unwrap_or_else(|| crate::i18n::text("Solo mi micrófono").into());
-        div().rounded_lg().border_1().border_color(rgb(0xdbe5ef)).bg(rgb(0xffffff))
+        div().rounded_lg().border_1().border_color(rgb(theme::EDGE)).bg(rgb(theme::SURFACE))
             .p_3().flex().flex_col().gap_2()
             .child(div().font_weight(FontWeight::SEMIBOLD).child(crate::i18n::text("Transcripción en vivo")))
             .when(!view.busy(), |box_| box_.child(div().text_sm().whitespace_normal()
@@ -683,8 +684,7 @@ impl Demo {
                     .on_click(cx.listener(|this,_,_,cx|this.toggle_app_diagnostic(cx)))
                     .child(if view.app_diagnostic_cancel.is_some() { crate::i18n::text("Cancelar prueba de aplicación") } else { crate::i18n::text("Probar audio de aplicación · 8 segundos") }))
                 .child(div().id("app-audio-probe-status").role(Role::Status).text_sm().whitespace_normal().child(view.app_diagnostic_message.clone()))
-                .when_some(view.app_diagnostic_peak, |box_,peak| box_.child(div().h(gpui::px(6.)).w(gpui::px(160.)).bg(rgb(0xe1e8f0))
-                    .child(div().h_full().w(gpui::px(160. * peak.clamp(0.0,1.0))).bg(rgb(0x2865a5))))))
+                .when_some(view.app_diagnostic_peak, |box_,peak| box_.child(theme::meter(peak))))
             .when(view.sources_open && allow_sources, |box_| box_
                 .child(choice(controls.button("transcription-no-remote", cx), crate::i18n::text("Solo mi micrófono"), view.source.is_none())
                     .on_click(cx.listener(|this, _, window, cx| {

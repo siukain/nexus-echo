@@ -1,3 +1,4 @@
+use crate::theme;
 use super::{
     Demo, Page,
     capture_ui::{ScrollButtons, button},
@@ -306,9 +307,9 @@ impl Demo {
             .p_3()
             .rounded_xl()
             .shadow_lg()
-            .bg(rgb(0xffffff))
+            .bg(rgb(theme::SURFACE)).text_color(rgb(theme::TEXT))
             .border_1()
-            .border_color(rgb(0x91adca))
+            .border_color(rgb(theme::EDGE))
             .when_some(state.active.as_ref(), |card, notice| {
                 let session = notice.session.clone();
                 let can_open = self.notices.iter().any(|group| group.session == session);
@@ -346,7 +347,7 @@ impl Demo {
                                 .role(Role::Status)
                                 .aria_label(playback_label)
                                 .text_sm()
-                                .text_color(rgb(0x214d81))
+                                .text_color(rgb(theme::HINT))
                                 .child(playback_label),
                         )
                         .child(
@@ -387,8 +388,8 @@ impl Demo {
                             button("notice-stop")
                                 .debug_selector(|| "notice-stop".into())
                                 .aria_label(crate::i18n::text("Detener lectura"))
-                                .bg(rgb(0xfae7ea))
-                                .border_color(rgb(0xfae7ea))
+                                .bg(rgb(theme::DANGER_BG))
+                                .border_color(rgb(theme::DANGER_BG))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.voice_cancel.store(true, Ordering::Release);
                                     this.voice_status = crate::i18n::text("Lectura detenida").into();
@@ -425,7 +426,7 @@ impl Demo {
                                     .track_scroll(&state.summary_scroll.scroll)
                                     .p_2()
                                     .rounded_lg()
-                                    .bg(rgb(0xf2f5fa))
+                                    .bg(rgb(theme::RAIL))
                                     .whitespace_normal()
                                     .child(notice.summary.clone()),
                             )

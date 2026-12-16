@@ -1,3 +1,4 @@
+use crate::theme;
 use super::{
     Demo,
     supervisor::{CapturePhase, CaptureUpdate, RecordingFiles},
@@ -22,14 +23,15 @@ fn button_style(base: Div, id: impl Into<ElementId>) -> Stateful<Div> {
         .focusable()
         .tab_stop(true)
         .min_h(px(32.))
-        .p_2()
-        .rounded_lg()
-        .border_2()
-        .border_color(rgb(0xdce9f8))
-        .bg(rgb(0xdce9f8))
+        .px_3().py_1().text_sm()
+        .rounded_md()
+        .border_1()
+        .border_color(rgb(theme::HOVER))
+        .active(|s| s.bg(rgb(theme::SELECTED)).text_color(rgb(theme::TEXT)))
+        .bg(rgb(theme::CONTROL))
         .cursor_pointer()
         .whitespace_normal()
-        .focus_visible(|style| style.border_color(rgb(0x174c87)))
+        .focus_visible(|style| style.border_color(rgb(theme::ACCENT_HOVER)))
 }
 
 #[derive(Default)]
@@ -42,9 +44,9 @@ pub(super) struct ScrollButtons {
 fn select_field(control: Stateful<Div>, value: &str, open: bool) -> Stateful<Div> {
     control
         .aria_expanded(open)
-        .bg(rgb(0xffffff))
-        .border_color(rgb(0x899eb6))
-        .hover(|style| style.bg(rgb(0xf2f6fb)))
+        .bg(rgb(theme::SURFACE))
+        .border_color(rgb(theme::EDGE))
+        .hover(|style| style.bg(rgb(theme::HOVER)))
         .flex()
         .items_center()
         .justify_between()
@@ -53,7 +55,7 @@ fn select_field(control: Stateful<Div>, value: &str, open: bool) -> Stateful<Div
         .child(
             div()
                 .flex_shrink_0()
-                .text_color(rgb(0x304c6e))
+                .text_color(rgb(theme::MUTED))
                 .child(if open { "▴" } else { "▾" }),
         )
 }
@@ -67,9 +69,9 @@ pub(super) fn choice(control: Stateful<Div>, label: &str, selected: bool) -> Sta
         } else {
             gpui::Toggled::False
         })
-        .bg(rgb(if selected { 0xe5effa } else { 0xffffff }))
-        .border_color(rgb(if selected { 0x547ba7 } else { 0xe1e8f0 }))
-        .hover(|style| style.bg(rgb(0xf0f5fa)))
+        .bg(rgb(if selected { theme::SELECTED } else { theme::SURFACE }))
+        .border_color(rgb(if selected { theme::ACCENT } else { theme::EDGE }))
+        .hover(|style| style.bg(rgb(theme::HOVER)))
         .flex()
         .items_center()
         .gap_2()
@@ -80,12 +82,12 @@ pub(super) fn choice(control: Stateful<Div>, label: &str, selected: bool) -> Sta
                 .flex_shrink_0()
                 .rounded_full()
                 .border_1()
-                .border_color(rgb(0x547ba7))
+                .border_color(rgb(theme::ACCENT))
                 .flex()
                 .items_center()
                 .justify_center()
                 .when(selected, |indicator| {
-                    indicator.child(div().size(px(8.)).rounded_full().bg(rgb(0x2865a5)))
+                    indicator.child(div().size(px(8.)).rounded_full().bg(rgb(theme::ACCENT)))
                 }),
         )
 }
@@ -551,7 +553,7 @@ impl Demo {
             .flex_shrink_0()
             .p_2()
             .rounded_lg()
-            .bg(rgb(0xffffff))
+            .bg(rgb(theme::SURFACE))
             .flex()
             .when(selected, |bar| bar.flex_wrap())
             .items_start()
@@ -564,7 +566,8 @@ impl Demo {
                     .flex_col()
                     .child(
                         div()
-                            .id("capture-state")
+                            .id("capture-state").flex().items_center().gap_2().text_sm()
+                            .child(div().size(px(8.)).rounded_full().bg(rgb(match phase {CapturePhase::Recording=>theme::DANGER,CapturePhase::Paused=>theme::WARNING,_=>theme::MUTED})))
                             .role(Role::Status)
                             .aria_label(title.clone())
                             .child(title),
@@ -615,7 +618,7 @@ impl Demo {
                             .track_focus(&self.capture_ui.stop_focus)
                             .aria_label(stop_label)
                             .flex_shrink_0()
-                            .bg(rgb(0xf3dfe0))
+                            .bg(rgb(theme::DANGER_BG)).text_color(rgb(theme::DANGER)).border_color(rgb(theme::DANGER))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 #[cfg(target_os = "macos")]
                                 if this.capture_ui.phase == CapturePhase::Selected {
@@ -671,7 +674,7 @@ impl Demo {
         div()
             .p_3()
             .rounded_lg()
-            .bg(rgb(0xffffff))
+            .bg(rgb(theme::SURFACE))
             .flex()
             .flex_col()
             .gap_2()
@@ -711,18 +714,18 @@ impl Demo {
             .unwrap_or_else(|| crate::i18n::text("Selecciona una ventana…").into());
         div()
             .flex_shrink_0()
-            .p_3()
-            .bg(rgb(0xffffff))
+            .p_4().border_1().border_color(rgb(theme::EDGE))
+            .bg(rgb(theme::SURFACE))
             .rounded_lg()
             .flex()
             .flex_col()
             .gap_2()
-            .child(div().text_xl().child(crate::i18n::text("Fuentes de grabación")))
+            .child(div().text_lg().font_weight(gpui::FontWeight::SEMIBOLD).flex().items_center().gap_2().child(theme::icon("\u{e7f4}").text_color(rgb(theme::HINT))).child(crate::i18n::text("Fuentes de grabación")))
             .when(!self.capture_ui.busy(), |panel| panel
-                .child(div().text_sm().child(crate::i18n::text("Prueba local del micrófono predeterminado: no guarda ni transmite audio.")))
+                .child(div().text_sm().text_color(rgb(theme::MUTED)).child(crate::i18n::text("Prueba local del micrófono predeterminado: no guarda ni transmite audio.")))
                 .child(button("diagnostic-microphone").on_click(cx.listener(|this, _, _, cx| this.toggle_microphone_diagnostic(cx)))
                     .child(if self.capture_ui.diagnostic_cancel.is_some() { crate::i18n::text("Cancelar prueba") } else { crate::i18n::text("Probar micrófono · 8 segundos") }))
-                .child(div().id("diagnostic-status").role(Role::Status).text_sm().child(crate::i18n::status(&self.capture_ui.diagnostic_message))))
+                .when(!self.capture_ui.diagnostic_message.is_empty(),|v|v.child(div().id("diagnostic-status").role(Role::Status).text_sm().child(crate::i18n::status(&self.capture_ui.diagnostic_message)))))
             .when(
                 !matches!(self.capture_status.as_str(), "Captura inactiva" | "Capture idle") && !self.capture_status.is_empty(),
                 |panel| {
@@ -780,7 +783,7 @@ impl Demo {
                             })),
                         &window_value,
                         selector.open,
-                    ))
+                    ).when(selector.selected.is_none(),|button|button.bg(rgb(theme::SELECTED)).border_color(rgb(theme::ACCENT)).text_color(rgb(theme::TEXT))))
                     .when(selector.open, |panel| panel.child(self.window_picker(cx)))
                     .when(selector.selected.is_some(), |panel| {
                         panel
@@ -838,11 +841,12 @@ impl Demo {
                                     )
                                     .aria_label(crate::i18n::text("Empezar reunión"))
                                     .debug_selector(|| "start".into())
-                                    .bg(rgb(0x23578b))
-                                    .border_color(rgb(0x23578b))
-                                    .text_color(rgb(0xffffff))
-                                    .hover(|style| style.bg(rgb(0x184875)))
-                                    .focus_visible(|style| style.border_color(rgb(0x132a42)))
+                                    .flex().justify_center().items_center().gap_2().py_2().font_weight(gpui::FontWeight::SEMIBOLD).child(theme::icon("\u{e768}"))
+                                    .bg(rgb(theme::ACCENT))
+                                    .border_color(rgb(theme::ACCENT))
+                                    .text_color(rgb(theme::CANVAS))
+                                    .hover(|style| style.bg(rgb(theme::ACCENT_HOVER)))
+                                    .focus_visible(|style| style.border_color(rgb(theme::ACCENT_HOVER)))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.start_capture(this.capture_ui.experimental, window, cx)
                                     }))
@@ -859,7 +863,7 @@ impl Demo {
             .flex_shrink_0()
             .p_3()
             .rounded_lg()
-            .bg(rgb(0xffffff))
+            .bg(rgb(theme::SURFACE))
             .flex()
             .flex_col()
             .gap_2()
@@ -944,9 +948,9 @@ impl Demo {
         let choices = &state.window_choices;
         let windows = &self.selection.windows;
         div()
-            .bg(rgb(0xf5f8fc))
+            .bg(rgb(theme::RAIL))
             .border_1()
-            .border_color(rgb(0x9bb0c6))
+            .border_color(rgb(theme::EDGE))
             .rounded_md()
             .p_2()
             .flex()
@@ -970,7 +974,7 @@ impl Demo {
                             .button_with_focus("cancel-window".into(), state.cancel_focus.clone())
                             .debug_selector(|| "cancel-window".into())
                             .aria_label(crate::i18n::text("Cancelar selección"))
-                            .bg(rgb(0xffffff))
+                            .bg(rgb(theme::SURFACE))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.cancel_window(window, cx)),
                             )
@@ -984,7 +988,7 @@ impl Demo {
                         .button("capture-details", cx)
                         .aria_expanded(state.technical)
                         .aria_label(crate::i18n::text("Detalles técnicos de las ventanas"))
-                        .bg(rgb(0xffffff))
+                        .bg(rgb(theme::SURFACE))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.capture_ui.technical = !this.capture_ui.technical;
                             cx.notify();
@@ -1048,7 +1052,7 @@ impl Demo {
                                             .child(
                                                 div()
                                                     .text_xs()
-                                                    .text_color(rgb(0x425a76))
+                                                    .text_color(rgb(theme::MUTED))
                                                     .truncate()
                                                     .child(app.to_owned()),
                                             )

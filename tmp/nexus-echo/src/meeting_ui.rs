@@ -1,3 +1,4 @@
+use crate::theme;
 use super::{
     Demo, Page,
     capture_ui::{button, choice},
@@ -234,7 +235,7 @@ fn heading(title: &str) -> gpui::Div {
 fn secondary(value: impl Into<gpui::SharedString>) -> gpui::Div {
     div()
         .text_sm()
-        .text_color(rgb(0x445d78))
+        .text_color(rgb(theme::MUTED))
         .whitespace_normal()
         .child(value.into())
 }
@@ -243,14 +244,14 @@ fn panel() -> gpui::Div {
     div()
         .min_w_0()
         .flex_shrink_0()
-        .p_3()
+        .p_4()
         .flex()
         .flex_col()
         .gap_2()
-        .bg(rgb(0xffffff))
+        .bg(rgb(theme::SURFACE))
         .rounded_lg()
         .border_1()
-        .border_color(rgb(0xdbe5ef))
+        .border_color(rgb(theme::EDGE))
 }
 
 fn progress_label(progress: &str) -> &'static str {
@@ -331,7 +332,7 @@ mod s09_tests {
 fn citation(value: &Value) -> gpui::Div {
     div()
         .border_l_2()
-        .border_color(rgb(0xa2bbd6))
+        .border_color(rgb(theme::EDGE))
         .pl_2()
         .whitespace_normal()
         .child(format!("«{}»", text(&value["quote"], "")))
@@ -730,7 +731,11 @@ impl Demo {
         let client = if self.meeting_review.is_null() {
             crate::i18n::text("Reunión actual")
         } else {
-            text(&agenda["client"], crate::i18n::text("Reunión sin pauta"))
+            text(&agenda["client"], match (stage,crate::i18n::english()) {
+                (Stage::Prepare,true) => "Prepare meeting", (Stage::Prepare,false) => "Preparar reunión",
+                (Stage::Live,true) => "Live meeting", (Stage::Live,false) => "Reunión en vivo",
+                (Stage::Review,true) => "Meeting review", (Stage::Review,false) => "Revisión de reunión",
+            })
         };
         let purpose = match agenda["purpose"].as_str() {
             Some("seguimiento") => crate::i18n::text("Seguimiento"),
@@ -757,7 +762,7 @@ impl Demo {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(secondary(purpose))
+                    .child(secondary(purpose).text_sm().text_color(rgb(theme::HINT)))
                     .child(
                         div()
                             .text_2xl()
@@ -777,12 +782,12 @@ impl Demo {
                     let label=crate::i18n::text(label);
                     button(id)
                         .aria_label(label)
-                        .aria_selected(stage == target)
+                        .aria_selected(stage == target).px_3().text_color(rgb(if stage==target {theme::TEXT}else{theme::MUTED}))
                         .when(target == Stage::Review, |button| {
                             button.track_focus(&self.meeting_ui.review_focus)
                         })
-                        .bg(rgb(if target == stage { 0xcadff6 } else { 0xffffff }))
-                        .border_color(rgb(if target == stage { 0x6889b0 } else { 0xdbe5ef }))
+                        .bg(rgb(if target == stage { theme::SELECTED } else { theme::SURFACE }))
+                        .border_color(rgb(if target == stage { theme::ACCENT } else { theme::EDGE }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.show_meeting_stage(target);
                             cx.notify();
@@ -790,7 +795,7 @@ impl Demo {
                         .child(label)
                 }),
             ))
-            .child(capture_bar)
+            .when(self.capture_ui.busy() || !matches!(self.capture_ui.phase,crate::supervisor::CapturePhase::Idle),|view|view.child(capture_bar))
             .when(self.live_transcription.busy(), |view| {
                 view.child(self.live_transcription_bar(cx))
             })
@@ -827,7 +832,10 @@ impl Demo {
                             .min_w_0()
                             .overflow_y_scroll()
                             .track_scroll(&scroll.scroll)
-                            .child(painter),
+                            .child({use gpui::AnimationExt as _;div().child(painter).with_animation(
+                                match stage {Stage::Prepare=>"enter-prepare",Stage::Live=>"enter-live",Stage::Review=>"enter-review"},
+                                gpui::Animation::new(std::time::Duration::from_millis(165)),
+                                |v,t|v.opacity(0.7+0.3*t))}),
                     )
                     .child(scroll.scrollbar(crate::i18n::text("Desplazar reuniones"))),
             )
@@ -840,7 +848,7 @@ impl Demo {
         let left =
             panel()
                 .flex_1()
-                .child(heading(crate::i18n::text("Pauta de la reunión")))
+                .child(div().flex().items_center().gap_2().child(theme::icon("\u{e9d5}").text_color(rgb(theme::HINT))).child(heading(crate::i18n::text("Pauta de la reunión"))))
                 .when_some(
                     agenda["context"]
                         .as_str()
@@ -853,7 +861,7 @@ impl Demo {
                 .children(objectives.iter().map(|objective| {
                     div()
                         .border_t_1()
-                        .border_color(rgb(0xe1e9f1))
+                        .border_color(rgb(theme::EDGE))
                         .pt_2()
                         .whitespace_normal()
                         .child(text(&objective["text"], crate::i18n::text("Objetivo")).to_owned())
@@ -904,7 +912,7 @@ impl Demo {
                         )
                         .child(
                             controls
-                                .button("agenda-save", cx)
+                                .button("agenda-save", cx).bg(rgb(theme::ACCENT)).text_color(rgb(theme::CANVAS)).hover(|d|d.bg(rgb(theme::ACCENT_HOVER)))
                                 .aria_label(crate::i18n::text("Guardar pauta preparada"))
                                 .on_click(cx.listener(|this, _, _, cx| this.save_agenda_draft(cx)))
                                 .child(crate::i18n::text("Guardar pauta preparada")),
@@ -928,7 +936,8 @@ impl Demo {
                 .when(!self.agenda_message.is_empty(), |view| {
                     view.child(secondary(crate::i18n::status(&self.agenda_message)))
                 })
-                .child(heading(crate::i18n::text("Memoria local de cliente")))
+                .child(div().border_t_1().border_color(rgb(theme::EDGE)).mt_3().pt_3().flex().items_center().gap_2().child(theme::icon("\u{e77b}").text_color(rgb(theme::HINT))).child(heading(crate::i18n::text("Memoria local de cliente"))))
+                .child(secondary(if crate::i18n::english() {"Link a client to review verified notes from earlier meetings."} else {"Vincula un cliente para consultar antecedentes de reuniones anteriores."}))
                 .child(controls.button("memory-clients", cx).aria_label(crate::i18n::text("Elegir cliente local")).on_click(cx.listener(|this, _, _, cx| this.memory_action(None, cx))).child(crate::i18n::text("Elegir cliente local")))
                 .child(controls.button("memory-name-paste", cx).aria_label(crate::i18n::text("Pegar nombre de nueva ficha")).on_click(cx.listener(|this, _, _, cx| { let name = cx.read_from_clipboard().and_then(|v|v.text()).unwrap_or_default().trim().to_owned(); this.meeting_ui.memory_name_draft = if !name.is_empty() && name.len() <= 800 {Some(name)} else {None}; cx.notify(); })).child(crate::i18n::text("Pegar nombre de nueva ficha")))
                 .when_some(self.meeting_ui.memory_name_draft.as_ref(), |view, name| view.child(secondary(crate::ui_format!("Nueva ficha: {name}","New client: {name}"))).child(controls.button("memory-create", cx).aria_label(crate::i18n::text("Confirmar creación de ficha")).on_click(cx.listener(|this, _, _, cx| this.create_memory_client(cx))).child(crate::i18n::text("Confirmar creación"))).child(controls.button("memory-create-cancel", cx).aria_label(crate::i18n::text("Cancelar ficha")).on_click(cx.listener(|this, _, _, cx| {this.meeting_ui.memory_name_draft=None; cx.notify();})).child(crate::i18n::text("Cancelar"))))
@@ -960,7 +969,7 @@ impl Demo {
     fn stage_grid(&self, wide: bool) -> gpui::Div {
         div()
             .flex()
-            .gap_2()
+            .gap_4()
             .items_start()
             .when(!wide, |row| row.flex_col().items_stretch())
     }
@@ -987,7 +996,7 @@ impl Demo {
                     .when(!objectives.is_empty(), |view| view.child(secondary(crate::ui_format!("{done} de {} tratados","{done} of {} covered", objectives.len())))),
             )
             .when(!objectives.is_empty(), |view| {
-                view.child(secondary(crate::i18n::text("El avance se marca manualmente.")))
+                view.child(theme::progress(done,objectives.len())).child(secondary(crate::i18n::text("El avance se marca manualmente.")))
             })
             .when(objectives.is_empty(), |view| {
                 view.child(secondary(
@@ -1009,7 +1018,7 @@ impl Demo {
                     .flex_col()
                     .gap_1()
                     .border_t_1()
-                    .border_color(rgb(0xe1e9f1))
+                    .border_color(rgb(theme::EDGE))
                     .pt_2()
                     .child(
                         div()
@@ -1023,7 +1032,7 @@ impl Demo {
                             .debug_selector(|| "meeting-progress-control".into())
                             .aria_label(format!("{}: {title}", progress_label(active)))
                             .aria_expanded(open)
-                            .bg(rgb(0xf5f8fb))
+                            .bg(rgb(theme::RAIL))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.meeting_ui.progress_open =
                                     if open { None } else { Some(target.clone()) };
@@ -1153,7 +1162,7 @@ impl Demo {
                 })).child(if query.is_empty() { crate::i18n::text("Buscar texto copiado").to_owned() } else { crate::ui_format!("Buscar: {} (copia texto vacío para limpiar)","Search: {} (copy empty text to clear)", self.meeting_ui.transcript_query) })))
             .when(review, |view| view.child(controls.button("load-transcript-bookmark", cx).aria_label(crate::i18n::text("Recuperar marcador guardado")).on_click(cx.listener(|this, _, _, cx| this.bookmark_action(None, cx))).child(crate::i18n::text("Recuperar marcador guardado"))))
             .when(review && self.meeting_ui.playback_current.is_some(), |view| view.child(controls.button("follow-playback", cx).aria_label(crate::i18n::text("Seguir reproducción")).on_click(cx.listener(|this, _, _, cx| { this.meeting_ui.playback_follow = true; cx.notify(); })).child(crate::i18n::text("Seguir reproducción"))))
-            .when_some(self.meeting_ui.playback_current.as_ref().filter(|_| review && self.meeting_ui.playback_follow).and_then(|id| segments.iter().find(|item| item["id"].as_str() == Some(id.as_str()))), |view, item| view.child(div().border_l_2().border_color(rgb(0x708e36)).pl_2().child(secondary(crate::i18n::text("Última intervención anterior a la posición") )).child(text(&item["text"], "").to_owned())))
+            .when_some(self.meeting_ui.playback_current.as_ref().filter(|_| review && self.meeting_ui.playback_follow).and_then(|id| segments.iter().find(|item| item["id"].as_str() == Some(id.as_str()))), |view, item| view.child(div().border_l_2().border_color(rgb(theme::OK)).pl_2().child(secondary(crate::i18n::text("Última intervención anterior a la posición") )).child(text(&item["text"], "").to_owned())))
             .when(review && bookmark.is_some(), |view| view.child(controls.button("return-transcript-bookmark", cx)
                 .aria_label(crate::i18n::text("Volver al marcador de transcripción"))
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -1161,7 +1170,7 @@ impl Demo {
                     cx.notify();
                 })).child(crate::i18n::text("Volver al marcador"))))
             .when_some(bookmark.filter(|_| review && self.meeting_ui.bookmark_open), |view, item| view.child(
-                div().border_l_2().border_color(rgb(0x7097bf)).pl_2()
+                div().border_l_2().border_color(rgb(theme::ACCENT)).pl_2()
                     .child(secondary(crate::i18n::text("Marcador · evidencia textual")))
                     .child(secondary(text(&item["speaker"], crate::i18n::text("Hablante desconocido"))))
                     .child(div().whitespace_normal().child(text(&item["text"], "").to_owned()))))
@@ -1175,7 +1184,7 @@ impl Demo {
             })
             .children(entries(&self.meeting_review["captureGaps"]).iter().map(|gap| {
                 let label = crate::ui_format!("Intervalo sin transcripción · canal {} · inicio {} ms · fin {} ms · {}","Transcript gap · channel {} · start {} ms · end {} ms · {}", text(&gap["channel"], crate::i18n::text("desconocido")), gap["startMs"], gap["endMs"], text(&gap["reason"], crate::i18n::text("motivo no disponible")));
-                div().border_l_2().border_color(rgb(0x9c6925)).pl_2().child(label)
+                div().border_l_2().border_color(rgb(theme::WARNING)).pl_2().child(label)
             }))
             .when(segments.is_empty(), |view| {
                 view.child(secondary(
@@ -1240,7 +1249,7 @@ impl Demo {
                         let memory_text = text(&item["text"], "").to_owned();
                         div()
                             .border_t_1()
-                            .border_color(rgb(0xe1e9f1))
+                            .border_color(rgb(theme::EDGE))
                             .pt_2()
                             .child(secondary(text(&item["speaker"], crate::i18n::text("Hablante desconocido"))))
                             .child(
@@ -1268,7 +1277,7 @@ impl Demo {
                     div()
                         .p_2()
                         .rounded_lg()
-                        .bg(rgb(0xe6eef8))
+                        .bg(rgb(theme::SELECTED))
                         .child(secondary(label))
                         .child(div().whitespace_normal().child(question)),
                 )
@@ -1307,7 +1316,7 @@ impl Demo {
                 .child(div().whitespace_normal().child(text(&report["summary"], crate::i18n::text("Sin resumen")).to_owned()))
                     .when_some(report["coverage"].as_str(), |view, coverage| view.child(secondary(coverage)))
                     .children(entries(&report["commitments"]).iter().map(|item| div()
-                        .border_t_1().border_color(rgb(0xe1e9f1)).pt_2()
+                        .border_t_1().border_color(rgb(theme::EDGE)).pt_2()
                         .child(div().whitespace_normal().child(text(&item["action"], crate::i18n::text("Compromiso")).to_owned()))
                         .child(secondary(crate::i18n::text("Por validar · responsable y fecha sin validar")))
                         .children(entries(&item["evidence"]).iter().map(citation))))
@@ -1333,7 +1342,7 @@ impl Demo {
                     };
                     view.child(secondary(warning))
                         .child(div().flex().flex_wrap().gap_2()
-                            .child(controls.button("confirm-meeting-review", cx).aria_label(crate::ui_format!("Enviar y generar con {provider}","Send and generate with {provider}"))
+                            .child(controls.button("confirm-meeting-review", cx).bg(rgb(theme::ACCENT)).text_color(rgb(theme::CANVAS)).hover(|d|d.bg(rgb(theme::ACCENT_HOVER))).aria_label(crate::ui_format!("Enviar y generar con {provider}","Send and generate with {provider}"))
                                 .on_click(cx.listener(|this, _, _, cx| this.request_meeting_review(cx)))
                                 .child(crate::ui_format!("Enviar a {provider}","Send to {provider}")))
                             .child(controls.button("cancel-meeting-review-confirmation", cx).aria_label(crate::i18n::text("Cancelar envío de revisión"))
@@ -1342,7 +1351,7 @@ impl Demo {
                                     cx.notify();
                                 })).child(crate::i18n::text("Cancelar"))))
                 } else {
-                    view.child(controls.button("generate-meeting-review", cx).aria_label(crate::i18n::text("Generar revisión"))
+                    view.child(controls.button("generate-meeting-review", cx).bg(rgb(theme::ACCENT)).text_color(rgb(theme::CANVAS)).hover(|d|d.bg(rgb(theme::ACCENT_HOVER))).aria_label(crate::i18n::text("Generar revisión"))
                         .on_click(cx.listener(|this, _, _, cx| this.prepare_review_consent(cx))).child(crate::i18n::text("Generar revisión")))
                 }
             });
@@ -1366,7 +1375,7 @@ impl Demo {
                     .id(ElementId::Name(format!("evidence-row-{id}").into()))
                     .anchor_scroll(Some(anchor.clone()))
                     .border_t_1()
-                    .border_color(rgb(0xe1e9f1))
+                    .border_color(rgb(theme::EDGE))
                     .pt_2()
                     .flex()
                     .flex_col()
@@ -1418,7 +1427,7 @@ impl Demo {
         let import = panel().child(heading(crate::i18n::text("Importar transcripción")))
             .when(self.capture_ui.in_call() || self.live_transcription.busy(), |view| view.child(secondary(crate::i18n::text("Detén la captura y la transcripción antes de importar."))))
             .when(!self.capture_ui.in_call() && !self.live_transcription.busy() && self.server_online && !running && !self.meeting_ui.importing, |view| {
-                view.child(controls.button("paste-meeting-transcript", cx).aria_label(crate::i18n::text("Pegar transcripción"))
+                view.child(controls.button("paste-meeting-transcript", cx).bg(rgb(theme::SELECTED)).text_color(rgb(theme::HINT)).border_color(rgb(theme::ACCENT)).aria_label(crate::i18n::text("Pegar transcripción"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         let input = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
                         if input.trim().is_empty() || input.encode_utf16().take(2_000_001).count() > 2_000_000 {
@@ -1434,7 +1443,7 @@ impl Demo {
                         .child(secondary(crate::ui_format!("{} intervenciones preparadas.","{} turns ready.", draft.lines().filter(|line| !line.trim().is_empty()).count())))
                         .child(div().whitespace_normal().child(draft.chars().take(240).collect::<String>()))
                         .child(div().flex().flex_wrap().gap_2()
-                            .child(controls.button("import-meeting-transcript", cx)
+                            .child(controls.button("import-meeting-transcript", cx).bg(rgb(theme::ACCENT)).text_color(rgb(theme::CANVAS)).hover(|d|d.bg(rgb(theme::ACCENT_HOVER)))
                                 .aria_label(if segments.is_empty() { crate::i18n::text("Importar transcripción") } else { crate::i18n::text("Reemplazar transcripción") })
                                 .on_click(cx.listener(|this, _, _, cx| this.import_meeting_transcript(cx)))
                                 .child(if segments.is_empty() { crate::i18n::text("Importar transcripción") } else { crate::i18n::text("Reemplazar transcripción") }))
@@ -1470,7 +1479,7 @@ impl Demo {
                         )
                     })
                     .child(self.transcript_panel(true, cx))
-                    .when_some(self.meeting_ui.memory_evidence_draft.as_ref(), |column, (_, text)| column.child(panel().child(heading(crate::i18n::text("Confirmar antecedente validado"))) .child(secondary(crate::i18n::text("Se guardará localmente para el cliente vinculado a esta reunión."))) .child(div().whitespace_normal().child(text.clone())) .child(controls.button("memory-evidence-confirm", cx).aria_label(crate::i18n::text("Confirmar antecedente")).on_click(cx.listener(|this, _, _, cx| this.save_memory_evidence(cx))).child(crate::i18n::text("Confirmar antecedente"))) .child(controls.button("memory-evidence-cancel", cx).aria_label(crate::i18n::text("Cancelar antecedente")).on_click(cx.listener(|this, _, _, cx| {this.meeting_ui.memory_evidence_draft=None;cx.notify();})).child(crate::i18n::text("Cancelar")))))
+                    .when_some(self.meeting_ui.memory_evidence_draft.as_ref(), |column, (_, text)| column.child(panel().child(heading(crate::i18n::text("Confirmar antecedente validado"))) .child(secondary(crate::i18n::text("Se guardará localmente para el cliente vinculado a esta reunión."))) .child(div().whitespace_normal().child(text.clone())) .child(controls.button("memory-evidence-confirm", cx).bg(rgb(theme::ACCENT)).text_color(rgb(theme::CANVAS)).hover(|d|d.bg(rgb(theme::ACCENT_HOVER))).aria_label(crate::i18n::text("Confirmar antecedente")).on_click(cx.listener(|this, _, _, cx| this.save_memory_evidence(cx))).child(crate::i18n::text("Confirmar antecedente"))) .child(controls.button("memory-evidence-cancel", cx).aria_label(crate::i18n::text("Cancelar antecedente")).on_click(cx.listener(|this, _, _, cx| {this.meeting_ui.memory_evidence_draft=None;cx.notify();})).child(crate::i18n::text("Cancelar")))))
                     .child(import)
                     .child(self.recording_actions(cx)),
             )
