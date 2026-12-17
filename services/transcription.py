@@ -20,7 +20,7 @@ model = None
 
 @app.get('/health')
 def health():
-    return jsonify({'status': 'ok'})
+    return jsonify({'status': 'ok', 'service': 'nexus-echo-whisper', 'ready': model is not None})
 
 @app.post('/transcribe')
 def transcribe():
@@ -37,7 +37,14 @@ def transcribe():
         if rate != 16000:
             samples = np.interp(np.arange(round(len(samples) * 16000 / rate)) * rate / 16000, np.arange(len(samples)), samples).astype('float32')
         with lock:
-            segments, _ = model.transcribe(samples, language=os.environ.get('WHISPER_LANGUAGE', 'es'), beam_size=1, vad_filter=True)
+            language = os.environ.get('WHISPER_LANGUAGE', 'es')
+            options = {}
+            if data.get('locale') == 'es-CL':
+                language = 'es'
+                options = dict(initial_prompt='Reunión comercial en Chile. Cotización, pesos chilenos, UF, IVA, CLP, plazo, orden de compra.',
+                               beam_size=3)
+            segments, _ = model.transcribe(samples, language=language, vad_filter=True,
+                                           **(options or dict(beam_size=1)))
             result = [{'start': s.start, 'end': s.end, 'text': s.text.strip(), 'speaker': None} for s in segments if s.text.strip()]
         return jsonify({'transcript_segments': result})
     except (ValueError, RuntimeError, TypeError) as error:

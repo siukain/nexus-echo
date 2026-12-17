@@ -2,97 +2,25 @@ use super::*;
 use std::{
     fs,
     io::BufReader,
-    os::windows::process::CommandExt,
     path::PathBuf,
     process::{Child, ChildStdin, Command, Stdio},
     sync::mpsc::{self, Receiver},
     thread,
     time::{Duration, Instant},
 };
+#[cfg(windows)]
 use windows::Win32::{
     Foundation::{CloseHandle, WAIT_OBJECT_0},
     System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
 };
-
-const HELPER: &str = r#"
-param([string]$Directory)
-$ErrorActionPreference = 'Stop'
-$fixture = $env:COPILOT_MACOS_BRIDGE_FIXTURE
-$case = $env:COPILOT_MACOS_BRIDGE_CASE
-$next = 0
-$pending = ''
-$closing = $false
-[IO.File]::WriteAllText((Join-Path $fixture 'pid.txt'), [string]$PID)
-function Event($name, $details = @{}) {
-    $details['version'] = 1
-    $details['event'] = $name
-    [Console]::WriteLine(($details | ConvertTo-Json -Compress))
-}
-function Segment([int]$index, [bool]$final) {
-    $file = "helper-01234567-89ab-4cde-8f01-23456789abcd-${index}.mp4.tmp"
-    $start = 2000 * $index
-    $duration = if ($final) { 1000 } else { 2000 }
-    $source = if ($final) { 'last.mp4' } else { 'first.mp4' }
-    $target = [IO.Path]::Combine($Directory, $file)
-    if ($final -and $case -eq 'corrupt') { [IO.File]::WriteAllText($target, 'invalid MP4') }
-    else { [IO.File]::Copy((Join-Path $fixture $source), $target) }
-    Event 'segment_ready' @{file=$file; start_ms=$start; end_ms=$start+$duration}
-    $file
-}
-Event 'ready'
-while ($null -ne ($line = [Console]::ReadLine())) {
-    $request = $line | ConvertFrom-Json
-    if ($request.version -ne 1) { throw 'Unexpected version' }
-    switch ($request.command) {
-        'select' {
-            if ($case -eq 'cancel') { Event 'selection_cancelled' }
-            elseif ($case -ne 'stop_picker') { Event 'selected' }
-        }
-        'start' {
-            Event 'recording'
-            $pending = Segment 0 $false
-        }
-        'stop' {
-            if ($case -eq 'stop_picker') { Event 'stopped' }
-            else {
-                if ($pending -ne '') { throw 'Sent stop before committing previous fragment' }
-                $closing = $true
-                $pending = Segment 1 $true
-            }
-        }
-        'segment_ack' {
-            if ($pending -eq '' -or $request.file -ne $pending) { throw 'Wrong ACK' }
-            if ([IO.File]::Exists([IO.Path]::Combine($Directory, $pending))) { throw 'ACK sent before moving segment' }
-            $manifest = [IO.File]::ReadAllText([IO.Path]::Combine($Directory, 'manifest.json')) | ConvertFrom-Json
-            if ($manifest.segments.Count -ne $next + 1 -or $manifest.segments[$next].sequence -ne $next) {
-                throw 'ACK sent before publishing manifest'
-            }
-            [IO.File]::AppendAllText((Join-Path $fixture 'ack.txt'), "$next`n")
-            $next++
-            $pending = ''
-            if ($closing) { Event 'stopped' }
-        }
-        'shutdown' { exit 0 }
-        default { throw 'Unexpected command' }
-    }
-}
-"#;
 
 #[test]
 fn worker_child() {
     let Some(fixture) = std::env::var_os("COPILOT_MACOS_BRIDGE_FIXTURE") else {
         return;
     };
-    let script = PathBuf::from(fixture).join("helper.ps1");
-    let args = [
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        script.to_str().unwrap(),
-    ];
-    protocol_run(Some((PathBuf::from("powershell.exe"), &args))).unwrap();
+    let script = PathBuf::from(fixture).join("helper.mjs");
+    protocol_run(Some((PathBuf::from("node"), &[script.to_str().unwrap()]))).unwrap();
 }
 
 struct Worker {
@@ -103,7 +31,7 @@ struct Worker {
 
 impl Worker {
     fn launch(fixture: &Path, scenario: &str) -> Self {
-        fs::write(fixture.join("helper.ps1"), HELPER).unwrap();
+        fs::write(fixture.join("helper.mjs"), include_str!("fixture-helper.mjs")).unwrap();
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
@@ -112,7 +40,6 @@ impl Worker {
             ])
             .env("COPILOT_MACOS_BRIDGE_FIXTURE", fixture)
             .env("COPILOT_MACOS_BRIDGE_CASE", scenario)
-            .creation_flags(0x08000000)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -211,6 +138,18 @@ fn make_sample(path: &Path, seconds: &str) {
     );
 }
 
+#[cfg(target_os = "macos")]
+fn assert_helper_exited(fixture: &Path) {
+    let pid = fs::read_to_string(fixture.join("pid.txt")).unwrap().parse::<u32>().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Command::new("/bin/kill").arg("-0").arg(pid.to_string()).stderr(Stdio::null())
+        .status().unwrap().success() {
+        assert!(Instant::now() < deadline, "helper process remained running");
+        thread::sleep(Duration::from_millis(25));
+    }
+}
+
+#[cfg(windows)]
 fn assert_helper_exited(fixture: &Path) {
     let pid = fs::read_to_string(fixture.join("pid.txt"))
         .unwrap()
@@ -245,8 +184,15 @@ fn selects_before_recording_and_acks_only_durably_committed_segments() {
         ));
         assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
 
-        worker.command("start_native", &directory);
+        let request=json!({"version":1,"command":"start_native","local_whisper":scenario=="success","request_id":"start_native","recording_id":"mac-fixture","directory":directory});
+        writeln!(worker.stdin,"{request}").unwrap();
+        worker.stdin.flush().unwrap();
         worker.expect("recording", "start_native");
+        assert_eq!(worker.expect("levels","start_native")["mic"]["peak"],1234);
+        if scenario=="success" {
+            let packet=worker.expect("local_pcm","start_native");
+            assert_eq!(packet["audio"].as_str().unwrap().len(),768060);
+        }
         let first = worker.expect("fragment_committed", "start_native");
         assert_eq!(first["fragment_sequence"], 0);
         assert_eq!(first["end_ms"], 2000);

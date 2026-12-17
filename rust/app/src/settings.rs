@@ -88,20 +88,11 @@ pub fn initialize() {
     LazyLock::force(&START);
 }
 
-pub fn active_openai_key() -> Option<&'static str> {
-    START
-        .active_credentials
-        .get("openai")
-        .map(String::as_str)
-        .filter(|key| !key.is_empty())
-}
+pub fn active_openai_key() -> Option<String> { active_provider_key("openai") }
 
-pub fn active_provider_key(provider: &str) -> Option<&'static str> {
-    START
-        .active_credentials
-        .get(provider)
-        .map(String::as_str)
-        .filter(|key| !key.is_empty())
+pub fn active_provider_key(provider:&str)->Option<String>{
+    if pilot::vault::profile().is_some(){return pilot::vault::key(provider)}
+    START.active_credentials.get(provider).filter(|v|!v.is_empty()).cloned()
 }
 
 pub fn runtime_model(key: &str) -> Option<&'static str> {
@@ -125,13 +116,15 @@ impl Snapshot {
         let credential_path = std::env::var_os("COPILOT_CREDENTIAL_PATH")
             .map(PathBuf::from)
             .unwrap_or_else(|| root.join(".env.credentials"));
-        let external_credentials: Values = CREDENTIALS
+        let external_credentials: Values = if pilot::vault::profile().is_some(){Values::new()}else{CREDENTIALS
             .iter()
             .filter_map(|&(field, key)| setting(key).map(|value| (field.into(), value)))
-            .collect();
+            .collect()};
         let mut active_credentials = external_credentials.clone();
+        if pilot::vault::profile().is_none(){
         active_credentials
             .extend(read_values(&credential_path, credential_valid).unwrap_or_default());
+        }
         let mut active_models: Values = MODELS
             .iter()
             .filter_map(|&(field, key, _)| setting(key).map(|value| (field.into(), value)))
@@ -307,6 +300,16 @@ pub async fn files(State(server): State<Server>, req: Request) -> Response {
         return denied();
     }
     let models = req.uri().path() == "/settings/models";
+    if !models && pilot::vault::profile().is_some(){
+        // Privileged account changes are only accepted over the desktop subprocess pipe.
+        if req.method()!=Method::GET{return denied()}
+        let mut status=json!({});
+        for id in pilot::vault::PROVIDERS{
+            let present=active_provider_key(id).is_some();
+            status[id]=json!({"active":present,"saved":present,"external":false});
+        }
+        return respond(StatusCode::OK,status)
+    }
     let (path, validate, status, error_message): (_, Validate, fn(Values) -> Value, _) = if models {
         (&START.model_path, model_valid, model_status, MODEL_ERROR)
     } else {
@@ -367,14 +370,9 @@ async fn catalog_models(provider: &str) -> Option<BTreeSet<String>> {
             "model",
         )
     } else {
-        let saved = read_values(&START.credential_path, credential_valid).ok()?;
-        let Some(key) = saved
-            .get(provider)
-            .or_else(|| START.external_credentials.get(provider))
-            .filter(|key| !key.is_empty())
-        else {
-            return Some(BTreeSet::new());
-        };
+        let key=if pilot::vault::profile().is_some(){active_provider_key(provider)}
+        else{read_values(&START.credential_path,credential_valid).ok()?.get(provider).or_else(|| START.external_credentials.get(provider)).cloned()};
+        let Some(key)=key.filter(|s|!s.is_empty()) else{return Some(BTreeSet::new())};
         let url = if provider == "openai" {
             "https://api.openai.com/v1/models"
         } else {

@@ -4,7 +4,12 @@ import { randomUUID } from 'node:crypto';
 try {
   const input = JSON.parse(readFileSync(0, 'utf8'));
   if (typeof input.db !== 'string' || !input.db) throw Error('Falta base local');
-  if (input.action === 'migrateCopy') {
+  if (input.action === 'integrations') {
+    const {loadSource,calendarTime} = await import('./src/integrations.mjs');
+    const data = await loadSource(input);
+    for (const row of data.rows ?? []) if (row.kind === 'event') row.time = calendarTime(row.start);
+    process.stdout.write(JSON.stringify(data));
+  } else if (input.action === 'migrateCopy') {
     if (typeof input.destination !== 'string' || !input.destination) throw Error('Falta destino de copia');
     await migrateCopy(input.db, input.destination);
     process.stdout.write(JSON.stringify({ok:true}));
@@ -12,7 +17,33 @@ try {
   const memory = new ClientMemory(input.db);
   try {
     let result;
-    if (input.action === 'clients') result = memory.clients();
+    if (input.action === 'linked' && typeof input.callId === 'string') {
+      const client = memory.db.prepare('SELECT c.id,c.name FROM clients c JOIN sessions s ON s.client_id=c.id WHERE s.id=?').get(input.callId);
+      result = client ? {client, facts:memory.context(client.id,new Date().toISOString().slice(0,10))} : null;
+    }
+    else if (input.action === 'workspace') {
+      const today = new Date().toISOString().slice(0,10);
+      const sessions = memory.db.prepare('SELECT id FROM sessions WHERE client_id=? ORDER BY rowid DESC');
+      result = memory.clients().map(client => ({
+        ...client, sessions:sessions.all(client.id).map(row=>row.id), facts:memory.context(client.id,today)
+      }));
+    }
+    else if (input.action === 'clients') result = memory.clients();
+    else if (input.action === 'newClient' && typeof input.name==='string' && input.name.trim() && input.name.length<=800) {
+      const name=input.name.trim(), id=randomUUID();
+      memory.db.exec('BEGIN IMMEDIATE');
+      try {
+        memory.client(id,name);
+        if (input.callId) {
+          if(typeof input.callId!=='string') throw Error('Reunión inválida');
+          const current=memory.db.prepare('SELECT client_id FROM sessions WHERE id=?').get(input.callId);
+          if(current?.client_id) throw Error('La reunión ya tiene cliente');
+          memory.prepare(input.callId,id);
+        }
+        memory.db.exec('COMMIT');
+        result={id,name};
+      } catch(error) { memory.db.exec('ROLLBACK'); throw error; }
+    }
     else if (input.action === 'create' && typeof input.name === 'string' && input.name.trim() && input.name.length <= 800) { memory.client(randomUUID(), input.name.trim()); result = memory.clients(); }
     else if (input.action === 'prepare' && typeof input.callId === 'string' && input.callId && typeof input.clientId === 'string' && input.clientId) result = memory.prepare(input.callId, input.clientId);
     else if (input.action === 'save' && typeof input.callId === 'string' && typeof input.evidence === 'string' && input.evidence && typeof input.text === 'string' && input.text.trim()) {

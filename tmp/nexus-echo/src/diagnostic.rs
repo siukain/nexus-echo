@@ -133,10 +133,19 @@ pub fn storage(path: &std::path::Path) -> Result<u64, String> {
         if unsafe { GetDiskFreeSpaceExW(path.as_ptr(), &mut available, std::ptr::null_mut(), std::ptr::null_mut()) }==0 { return Err(crate::ui_format!("No se pudo consultar el espacio libre: {}","Could not check free space: {}",std::io::Error::last_os_error())); }
         Ok(available)
     }
-    #[cfg(not(windows))] { Err(crate::i18n::text("Consulta de espacio libre no disponible en esta plataforma").into()) }
+    #[cfg(target_os = "macos")] {
+        let output = std::process::Command::new("/bin/df").arg("-Pk").arg(path)
+            .env("LC_ALL","C").output().map_err(|e| e.to_string())?;
+        let data = String::from_utf8_lossy(&output.stdout);
+        data.lines().nth(1).filter(|_| output.status.success())
+            .and_then(|line| line.split_whitespace().nth(3))
+            .and_then(|n| n.parse::<u64>().ok()).and_then(|kb| kb.checked_mul(1024))
+            .ok_or_else(|| crate::i18n::text("Consulta de espacio libre no disponible en esta plataforma").into())
+    }
+    #[cfg(not(any(windows,target_os = "macos")))] { Err(crate::i18n::text("Consulta de espacio libre no disponible en esta plataforma").into()) }
 }
 
-#[cfg(all(test,windows))]
+#[cfg(all(test,any(windows,target_os="macos")))]
 mod storage_tests {
     #[test] fn checks_write_and_removes_probe() {
         let dir=tempfile::tempdir().unwrap();

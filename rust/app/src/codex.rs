@@ -13,9 +13,9 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
 
-const LOGIN_REQUIRED: &str = "Codex requiere iniciar sesión con ChatGPT: ejecuta codex login.";
+const LOGIN_REQUIRED: &str = "Conecta ChatGPT en Configuración → Cuentas de IA.";
 const CANCELLED: &str = "Análisis cancelado o fuera de tiempo";
-const SPAWN_ERROR: &str = "No se pudo iniciar Codex; revisa COPILOT_CODEX_BIN";
+const SPAWN_ERROR: &str = "No se pudo iniciar Codex. Comprueba que esté instalado.";
 const EXIT_ERROR: &str =
     "Codex falló; revisa sesión, límites o disponibilidad. No se usó API alternativa.";
 const OUTPUT_LIMIT: usize = 2_000_000;
@@ -32,6 +32,12 @@ static LOGIN: Mutex<Option<LoginStatus>> = Mutex::const_new(None);
 fn find_binary() -> OsString {
     if let Some(binary) = env::var_os("COPILOT_CODEX_BIN").filter(|value| !value.is_empty()) {
         return binary;
+    }
+    #[cfg(target_os="macos")]
+    {
+        let mut paths = vec![PathBuf::from("/Applications/Codex.app/Contents/Resources/codex"),PathBuf::from("/opt/homebrew/bin/codex"),PathBuf::from("/usr/local/bin/codex")];
+        if let Some(home)=std::env::home_dir(){paths.push(home.join(".local/bin/codex"))}
+        if let Some(path)=paths.into_iter().find(|p|p.is_file()){return path.into_os_string()}
     }
     let base = PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default())
         .join("OpenAI")
@@ -56,7 +62,14 @@ fn find_binary() -> OsString {
 
 fn command(binary: &OsStr) -> Command {
     let mut command = Command::new(binary);
+    if let Some(root)=crate::vault::profile(){
+        let home=root.join("codex-session");
+        let _=fs::create_dir_all(&home);
+        command.env("CODEX_HOME",home).args(["-c",r#"cli_auth_credentials_store="keyring""#]);
+    }
     command
+        .env_remove("OPENROUTER_API_KEY")
+        .env_remove("CODEX_ACCESS_TOKEN")
         .env_remove("CODEX_API_KEY")
         .env_remove("OPENAI_API_KEY")
         .kill_on_drop(true);
@@ -119,6 +132,9 @@ pub async fn chatgpt_status() -> bool {
 }
 
 async fn status_for(binary: &OsStr) -> bool {
+    if let Some(root)=crate::vault::profile(){
+        return root.join("codex-linked").is_file() && read_login_status(binary).await
+    }
     let mut cached = LOGIN.lock().await;
     if let Some(status) = cached.as_ref()
         && status.binary == binary
@@ -366,4 +382,24 @@ mod tests {
         );
         Ok(())
     }
+}
+
+/// Own only this app's CODEX_HOME. Never log the browser URL or access tokens.
+pub async fn desktop_session(action:&str)->Result<bool,&'static str>{
+    let root=crate::vault::profile().ok_or("invalid")?;
+    let marker=root.join("codex-linked");
+    let binary=find_binary();
+    if action=="status"{return Ok(marker.is_file()&&read_login_status(&binary).await)}
+    if !matches!(action,"login"|"logout"){return Err("invalid")}
+    let mut cmd=command(&binary);
+    cmd.arg(action).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let status=cmd.status().await.map_err(|_|"codex_missing")?;
+    if !status.success(){return Err("codex")}
+    if action=="logout" {
+        if marker.exists(){fs::remove_file(marker).map_err(|_|"storage")?}
+        return Ok(false)
+    }
+    if !read_login_status(&binary).await{return Err("codex")}
+    fs::write(marker,b"connected").map_err(|_|"storage")?;
+    Ok(true)
 }

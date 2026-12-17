@@ -37,6 +37,7 @@ fn notice_config(dir:&Path)->io::Result<(String,String)> {
     Ok((provider.into(),model.into()))
 }
 fn credential(dir:&Path,provider:&str)->Option<String> {
+    if pilot::vault::profile().is_some(){return pilot::vault::key(provider)}
     let key=if provider=="openai" {"OPENAI_API_KEY"} else {"OPENROUTER_API_KEY"};
     let root=dir.parent()?.parent()?;
     let stored=fs::read(root.join(".env.credentials")).ok().and_then(|v|serde_json::from_slice::<Value>(&v).ok()).and_then(|v|v[provider].as_str().map(str::to_owned)).filter(|s|!s.is_empty());

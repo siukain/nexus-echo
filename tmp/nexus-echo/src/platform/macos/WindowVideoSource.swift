@@ -3,7 +3,7 @@ import ScreenCaptureKit
 import CoreMedia
 import CoreVideo
 
-/// Experimental video source. This file has not yet been built or run on macOS.
+/// Window video and optional application audio share a capture filter.
 /// The caller supplies an explicitly selected window filter and owns audio,
 /// encoding, timing, persistence and the lifetime of this object.
 @available(macOS 13.0, *)
@@ -11,6 +11,12 @@ final class WindowVideoSource: NSObject, SCStreamOutput, SCStreamDelegate {
     struct Frame {
         let pixelBuffer: CVPixelBuffer
         let hostTime: CMTime
+    }
+
+    private let audio: SystemAudio?
+    init(audio: SystemAudio?) {
+        self.audio = audio
+        super.init()
     }
 
     private let lock = NSLock()
@@ -58,7 +64,16 @@ final class WindowVideoSource: NSObject, SCStreamOutput, SCStreamDelegate {
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: 15)
         configuration.queueDepth = 3
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
+        if audio != nil {
+            configuration.capturesAudio = true
+            configuration.excludesCurrentProcessAudio = true
+            configuration.sampleRate = 48_000
+            configuration.channelCount = 1
+        }
         let next = SCStream(filter: filter, configuration: configuration, delegate: self)
+        if audio != nil {
+            try next.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue)
+        }
         try next.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
         lock.withLock {
             latest = nil
@@ -89,6 +104,11 @@ final class WindowVideoSource: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer,
                 of outputType: SCStreamOutputType) {
+        if outputType == .audio, let audio, sampleBuffer.isValid, let clock = stream.synchronizationClock {
+            let time = CMSyncConvertTime(sampleBuffer.presentationTimeStamp, from: clock, to: CMClockGetHostTimeClock())
+            audio.receive(sampleBuffer, at: time)
+            return
+        }
         guard outputType == .screen, CMSampleBufferIsValid(sampleBuffer),
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let rawStatus = attachments.first?[.status] as? Int,

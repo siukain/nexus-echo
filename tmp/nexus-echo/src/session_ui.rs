@@ -39,7 +39,7 @@ impl Demo {
             .child(div().flex_1().min_h_0().flex().gap_2()
                 .when(!show_detail, |row| row
                     .child(div().when(compact, |list| list.flex_1()).when(!compact, |list| list.w(px(250.)).flex_shrink_0())
-                        .min_w_0().min_h_0().flex().gap_1().p_2().bg(rgb(theme::SURFACE)).rounded_lg()
+                        .min_w_0().min_h_0().flex().gap_1().p_3().bg(rgb(theme::SURFACE)).rounded_xl().border_1().border_color(rgb(theme::EDGE))
                         .child(div().id("notice-list").flex_1().min_w_0().min_h_0().overflow_y_scroll()
                             .track_scroll(&list.scroll).flex().flex_col().gap_1()
                             .child(div().flex_shrink_0().pl_2().font_weight(FontWeight::SEMIBOLD).child(crate::i18n::text("Sesiones con avisos")))
@@ -66,7 +66,7 @@ impl Demo {
                             })))
                         .child(list.scrollbar(crate::i18n::text("Desplazar sesiones")))))
                 .when(!compact || show_detail, |row| row
-                    .child(div().flex_1().min_w_0().min_h_0().flex().flex_col().gap_2().p_2().bg(rgb(theme::SURFACE)).rounded_lg()
+                    .child(div().flex_1().min_w_0().min_h_0().flex().flex_col().gap_2().p_3().bg(rgb(theme::SURFACE)).rounded_xl().border_1().border_color(rgb(theme::EDGE))
                         .when(show_detail, |panel| panel.child(button("notice-back").aria_label(crate::i18n::text("Volver a sesiones"))
                             .track_focus(&self.notice_back_focus).flex_shrink_0()
                             .on_click(cx.listener(|this, _, window, cx| {

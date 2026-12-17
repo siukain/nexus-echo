@@ -27,6 +27,9 @@ use std::{
 };
 use tokio::sync::{broadcast, watch};
 
+#[path="context_coach.rs"]
+mod context_coach;
+
 const MODES: [(&str, &str, &str); 3] = [
     ("cierre", "Cierre de venta", "copilot.prompt.md"),
     (
@@ -344,7 +347,7 @@ impl Calls {
     ) -> Result<bool, ()> {
         let mut call = self.current.lock().unwrap();
         let manual = request.is_some();
-        let protected = inherited_context(&call.data)
+        let protected = std::env::var_os("NEXUS_EXPLICIT_AI").is_some() || inherited_context(&call.data)
             || !self
                 .reviews
                 .store
@@ -877,14 +880,17 @@ impl Calls {
             let call = self.current.lock().unwrap();
             (call.brain.clone(), call.id().to_owned())
         };
-        let mut route = path.split('/').skip(2);
+        let mut route = path.split('/').filter(|part| !part.is_empty()).skip(1);
         let target = route
             .next()
             .filter(|target| *target != "current")
             .unwrap_or(&id)
             .to_owned();
         let consent = provider_consent(&body, &target, &provider);
+        let explicit = std::env::var_os("NEXUS_EXPLICIT_AI").is_some();
+        let versions=(body["agendaVersion"].as_u64(),body["transcriptVersion"].as_u64());
         let protected = |target: &str| {
+            if explicit {return true}
             !self
                 .reviews
                 .store
@@ -916,6 +922,13 @@ impl Calls {
                     Box::pin(async move {
                         if cancel.load(Ordering::Acquire) {
                             return Err("Revisión cancelada".into());
+                        }
+                        if explicit {
+                            let current=app.current.lock().unwrap();
+                            if !consent || current.brain!=brain || current.id()!=id || !app.reviews.store.load(&id).is_ok_and(|r|
+                                versions.0.is_some() && versions.1.is_some() && (r["agendaVersion"].as_u64(),r["transcriptVersion"].as_u64())==versions){
+                                return Err(INFERENCE_CONSENT.into());
+                            }
                         }
                         if !consent
                             && !app
@@ -1020,7 +1033,11 @@ impl Calls {
             let offset = segment["start"]
                 .as_f64()
                 .ok_or("Inicio de segmento inválido")?;
-            entries.push(json!({"speaker":segment["speaker"],"text":segment["text"],"ts":start+offset*1000.0}));
+            let mut entry=json!({"speaker":segment["speaker"],"text":segment["text"],"ts":start+offset*1000.0});
+            if let Some(end)=segment["end"].as_f64().filter(|end|*end>offset && *end-offset<=15.) {
+                entry["speechMs"]=json!(((end-offset)*1000.).round() as u64);
+            }
+            entries.push(entry);
             resolved.push(segment);
         }
         if !self.reviews.store.append_capture(id, chunk, &entries)? || resolved.is_empty() {
@@ -1088,11 +1105,28 @@ impl Calls {
         if !matches!(speaker, "yo" | "cliente") {
             return text(400, "Canal inválido");
         }
-        let service = service_url("DIARIZE_URL", "http://localhost:15003");
-        let result = HTTP
+        let local = body["localCapture"] == true;
+        let local_client;
+        let (service,client) = if local {
+            if !chunk.starts_with("native:mac-") { return text(400,"Identificador de captura inválido"); }
+            // Native local capture must never follow a redirect or a provider override.
+            local_client = match reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).build() {
+                Ok(c)=>c, Err(_)=>return error(502,"Whisper local no disponible")
+            };
+            let endpoint="http://127.0.0.1:15003";
+            let ready=async {
+                let response=local_client.get(format!("{endpoint}/health")).timeout(Duration::from_secs(2)).send().await?;
+                response.json::<Value>().await
+            }.await;
+            if !ready.is_ok_and(|v|v["service"]=="nexus-echo-whisper" && v["ready"]==true) {
+                return error(502,"Inicia npm run whisper:local");
+            }
+            (endpoint.to_owned(),&local_client)
+        } else { (service_url("DIARIZE_URL", "http://localhost:15003"), &*HTTP) };
+        let result = client
             .post(format!("{service}/transcribe"))
             .timeout(Duration::from_secs(15))
-            .json(&json!({"audio":audio}))
+            .json(&json!({"audio":audio,"locale":if local {"es-CL"} else {""}}))
             .send()
             .await;
         if self.id() != id {
@@ -1102,6 +1136,7 @@ impl Calls {
             Ok(reply) if reply.status().is_success() => reply,
             Ok(reply) => {
                 let status = reply.status().as_u16();
+                if local {return error(502,"Whisper local rechazó el bloque");}
                 let message = reply
                     .text()
                     .await
@@ -1123,16 +1158,24 @@ impl Calls {
             Ok(value) => value,
             Err(_) => return error(502, "Respuesta de transcripción inválida"),
         };
+        let mut segments=array(&data["transcript_segments"]).to_vec();
+        if local {
+            if !data["transcript_segments"].is_array(){return error(502,"Respuesta de Whisper inválida");}
+            for row in &mut segments {
+                if !row.is_object(){return error(502,"Segmento inválido");}
+                row["speaker"]=json!(if speaker=="yo" {"yo"} else {"Participantes (identidad no verificada)"});
+            }
+        }
         match self.capture(
             id,
             chunk,
             speaker,
             start,
-            array(&data["transcript_segments"]),
+            &segments,
             None,
         ) {
             Ok(Some(updated)) => {
-                if updated {
+                if updated && !local {
                     self.schedule();
                 }
                 text(204, "")
@@ -1396,6 +1439,9 @@ pub async fn route(State(server): State<crate::Server>, req: Request) -> Respons
     };
     if !local_consent && let Some(fields) = body.as_object_mut() {
         fields.remove("consent");
+    }
+    if path == "/meeting-review/current/coach" && method == Method::POST {
+        return context_coach::analyze(app,&body).await;
     }
     if review {
         return app.review_route(method.as_str(), &path, body).await;

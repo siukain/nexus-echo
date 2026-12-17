@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto';
 export class ClientMemory {
   constructor(path) {
     this.db = new DatabaseSync(path);
-    this.db.exec(`PRAGMA foreign_keys=ON;
+    this.db.exec(`PRAGMA busy_timeout=3000;
+      PRAGMA foreign_keys=ON;
       CREATE TABLE IF NOT EXISTS clients(id TEXT PRIMARY KEY, name TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, client_id TEXT REFERENCES clients(id), manifest TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS facts(id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES clients(id), session_id TEXT NOT NULL REFERENCES sessions(id), evidence TEXT NOT NULL, text TEXT NOT NULL, validated INTEGER NOT NULL, valid_until TEXT, manual INTEGER NOT NULL DEFAULT 0);
@@ -38,7 +39,7 @@ export class ClientMemory {
     else this.db.prepare('DELETE FROM excluded_facts WHERE id=?').run(id);
   }
   allForSession(call) {
-    return this.db.prepare('SELECT f.id,f.session_id,f.evidence,f.text,EXISTS(SELECT 1 FROM excluded_facts e WHERE e.id=f.id) AS excluded FROM facts f JOIN sessions s ON s.client_id=f.client_id WHERE s.id=? ORDER BY f.rowid DESC').all(call);
+    return this.db.prepare('SELECT f.id,f.session_id,f.evidence,f.text,(f.validated=1 AND (f.valid_until IS NULL OR f.valid_until>=date(\'now\')) AND EXISTS(SELECT 1 FROM sessions origin WHERE origin.id=f.session_id AND origin.client_id=f.client_id)) AS eligible,EXISTS(SELECT 1 FROM excluded_facts e WHERE e.id=f.id) AS excluded FROM facts f JOIN sessions s ON s.client_id=f.client_id WHERE s.id=? ORDER BY f.rowid DESC').all(call);
   }
   clients() { return this.db.prepare('SELECT id,name FROM clients ORDER BY name,id').all(); }
   prepare(session, client) {

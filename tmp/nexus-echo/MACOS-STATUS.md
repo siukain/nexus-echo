@@ -1,6 +1,8 @@
 # Estado del adaptador macOS
 
-El helper Swift incluye selector de ventana, captura de video limitada al perfil, micrófono predeterminado, temporización común y encoder H.264/AAC sobre AVAssetWriter. Sebastián autorizó la vía del helper bajo demanda. El propietario del worker confirmó la frontera de integración. Quedan pendientes el puente Rust, el build y bundle con Apple SDK y la validación en Mac real. El host de revisión es Windows y carece de Swift, Xcode y `xcrun`. [Módulos, build y contrato](src/platform/macos/README.md)
+El piloto de desarrollo compila en Apple Silicon con `npm run build:mac`. Se comprobó la apertura de GPUI con el servidor aislado y el proceso de avisos. El worker Rust se comunica con el helper Swift mediante NDJSON. Las pruebas sintéticas cubren cancelación, cierre inesperado, publicación del manifiesto antes del ACK y conservación de segmentos ante corrupción. Ejecuta `npm run test:mac` tras compilar.
+
+La captura física de una ventana y del micrófono predeterminado sigue pendiente de validación. El helper permite mezclar audio de la aplicación seleccionada con el micrófono. El modo es experimental y debe activarse en cada grabación. Las pruebas de mezcla usan PCM sintético. [Módulos, build y contrato](src/platform/macos/README.md)
 
 ## Integración del adaptador nativo
 
@@ -14,16 +16,14 @@ Se conserva GPUI con servicios bajo demanda y la vía de adaptadores nativos del
 
 La vía elegida para el piloto es el helper Swift. Permite validar selector, codificación y sincronía con pocos cambios al núcleo. Incluir la huella del helper en todas las mediciones.
 
-1. El worker inicia el helper al confirmar que el usuario quiere elegir la fuente. El helper presenta el selector en su bucle principal y conserva el filtro dentro del proceso. El worker debe poder comunicar selección, cancelación, error y arranque efectivo a GPUI. El contrato externo de macOS queda por acordar con UI y supervisor.
+1. El worker inicia el helper al confirmar que el usuario quiere elegir la fuente. El helper presenta el selector en su bucle principal y conserva el filtro dentro del proceso. El worker debe poder comunicar selección, cancelación, error y arranque efectivo a GPUI. El supervisor envía `select_native` y espera la confirmación del usuario antes de enviar `start_native`.
 2. El helper inicia los dispositivos al grabar, recorta muestras con un origen host común y escribe H.264/AAC mono en temporales. Envía basename y límites en milisegundos después de que AVAssetWriter finaliza. Implementa EOF, salida terminal y un plazo de finalización y ACK. Verificar la caída tanto del helper como del worker y de GPUI, incluido cierre mientras el sistema solicita el permiso de micrófono.
 3. Rust valida y confirma cada temporal con `recording::commit(dir, temporary, start_ms, end_ms)` antes de emitir `fragment_committed`. Mantener firma estable de streams, incluido tamaño, timebase y extradata. Usar temporales con sufijo `.tmp` para que `recover` los identifique. El final de un fragmento coincide con el inicio del siguiente. Si el encoder pierde continuidad, informar error y preservar el prefijo ya confirmado. Validar los efectos de AAC priming, trimming y corte en cada frontera antes de aceptar la remultiplexación.
 4. AVAssetWriter configura H.264 sin reordenamiento. Medir latencia, presión de cola y finalización y observar el encoder activo. Si se ensaya también una sesión VideoToolbox directa, registrar `UsingHardwareAcceleratedVideoEncoder` y probar el modo que exige hardware para conocer disponibilidad y fallback. [AVAssetWriterInput](https://developer.apple.com/documentation/avfoundation/avassetwriterinput) · [Requisito de hardware](https://developer.apple.com/documentation/videotoolbox/kvtvideoencoderspecification_requirehardwareacceleratedvideoencoder) · [Consulta de encoder activo](https://developer.apple.com/documentation/videotoolbox/kvtcompressionpropertykey_usinghardwareacceleratedvideoencoder)
 
-### Dependencias para el coordinador
+### Compilación y validación pendiente
 
-- Aislar por destino las importaciones y comandos de `capture-worker.rs` y `src/capture/`, actualmente ligados a Windows. Conectar el broker Swift, declarar la capacidad del selector macOS y acordar el flujo GPUI. El build y empaquetado requieren los propietarios de Cargo, worker, supervisor y UI.
-- El módulo `recording` ya usa `fs::rename` en destinos no Windows y utiliza FFprobe para confirmar y FFmpeg para exportar. Medir subprocessos, verificar firma de streams entre escritores AVFoundation y comprobar publicación en un mismo volumen, cancelación, espacio insuficiente y recuperación en APFS.
-- Definir el bundle y su identidad antes de probar la atribución de permisos al helper. Registrar Xcode, SDK, versión de macOS, arquitectura, modelo y firma del piloto. Confirmar en el SDK el objetivo provisional macOS 14.2 y registrar primero una compilación en Apple Silicon. Cualquier arquitectura adicional requiere su propia evidencia.
+El paquete de desarrollo usa la identidad `local.nexusecho.desktop`, incluye la descripción de uso del micrófono y lleva firma ad hoc. GPUI compila los shaders en ejecución. Hay que comprobar la atribución de permisos, la sincronización y la reproducción con dispositivos reales. La distribución firmada y notarizada queda pendiente.
 
 ## Matriz de verificación en Mac real
 

@@ -9,7 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-const MAX_LINE: usize = 4_096;
+// 6 seconds of mono PCM 48 kHz, WAV header, at most one extra 120 ms packet, base64.
+const MAX_LINE: usize = 790_000;
 const READY_TIMEOUT: Duration = Duration::from_secs(8);
 const STOP_TIMEOUT: Duration = Duration::from_secs(6);
 
@@ -31,6 +32,7 @@ pub struct Capture {
     phase: Phase,
     deadline: Option<Instant>,
     recording_started: bool,
+    whisper:bool,
     segment_index: u64,
     segment_end: u64,
     session: Option<String>,
@@ -39,6 +41,7 @@ pub struct Capture {
 pub enum Event {
     Selected,
     Recording,
+    Telemetry(Value),
     Committed {
         index: u64,
         start_ms: u64,
@@ -111,6 +114,7 @@ impl Capture {
             phase: Phase::Booting,
             deadline: Some(Instant::now() + READY_TIMEOUT),
             recording_started: false,
+            whisper:false,
             segment_index: 0,
             segment_end: 0,
             session: None,
@@ -118,11 +122,16 @@ impl Capture {
     }
 
     fn send(&mut self, command: &str, file: Option<&str>) -> io::Result<()> {
+        self.write_message(command, file, false)
+    }
+
+    fn write_message(&mut self, command: &str, file: Option<&str>, system_audio: bool) -> io::Result<()> {
         let input = self
             .input
             .as_mut()
             .ok_or_else(|| invalid("El helper macOS ya se cerró"))?;
         let mut message = json!({"version":1,"command":command});
+        if command == "start" { message["systemAudio"] = json!(system_audio); message["localWhisper"]=json!(self.whisper); }
         if let Some(file) = file {
             message["file"] = json!(file);
         }
@@ -134,8 +143,9 @@ impl Capture {
         self.phase == Phase::Selected
     }
 
-    pub fn start(&mut self) -> io::Result<()> {
-        self.send("start", None)?;
+    pub fn start(&mut self, system_audio: bool, whisper:bool) -> io::Result<()> {
+        self.whisper=whisper;
+        self.write_message("start", None, system_audio)?;
         self.phase = Phase::Starting;
         Ok(())
     }
@@ -182,6 +192,14 @@ impl Capture {
                         emit(Event::Recording)?;
                     }
                     self.recording_started = true;
+                }
+                Some("levels") if self.recording_started => {
+                    emit(Event::Telemetry(json!({"event":"levels","mic":message["mic"],"app":message["app"],"usage":message["usage"]})))?;
+                }
+                Some("local_pcm") if self.recording_started && self.whisper
+                    && matches!(message["speaker"].as_str(), Some("yo"|"cliente"))
+                    && message["chunkStartMs"].is_u64() && message["audio"].is_string() => {
+                    emit(Event::Telemetry(message))?;
                 }
                 Some("segment_ready") if self.recording_started => {
                     let segment = self.commit_segment(&message)?;
@@ -267,6 +285,15 @@ impl Capture {
         let index = crate::recording::commit(&self.directory, &temporary, start_ms, end_ms)?;
         if index != self.segment_index {
             return Err(invalid("El manifiesto cambió durante la captura macOS"));
+        }
+        if let Some(origin) = message["origin_epoch_ms"].as_u64().filter(|v| *v > 0) {
+            let end_epoch = origin.checked_add(end_ms).ok_or_else(|| invalid("Tiempo de captura inválido"))?;
+            let anchor = json!({"sequence":index, "media_start_ms":start_ms,
+                "start_epoch_ms":origin + start_ms, "end_epoch_ms":end_epoch});
+            let mut temp = tempfile::NamedTempFile::new_in(&self.directory)?;
+            serde_json::to_writer(&mut temp,&anchor)?;
+            temp.as_file().sync_all()?;
+            temp.persist_noclobber(self.directory.join(format!("anchor-{index:08}.json"))).map_err(|e|e.error)?;
         }
         self.session.get_or_insert_with(|| session.to_owned());
         self.segment_index += 1;

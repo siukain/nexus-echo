@@ -1,6 +1,6 @@
 # Adaptador macOS experimental
 
-El helper Swift está aislado del ejecutable GPUI y del worker Rust. El objetivo provisional es macOS 14.2 o posterior por el selector y la comprobación de su estilo. Falta compilar en Xcode y probar permisos, selección y captura en hardware.
+El helper Swift está aislado del ejecutable GPUI y del worker Rust. El objetivo provisional es macOS 14.2 o posterior por el selector y la comprobación de su estilo. Desde la raíz, usa `npm run dev:desktop` para compilar y abrir el paquete de desarrollo. Falta probar permisos, selección y captura en hardware.
 
 ## Interfaces
 
@@ -17,12 +17,12 @@ En un Mac Apple Silicon, desde este directorio y para una primera compilación a
 
 ```sh
 xcrun swiftc -swift-version 5 -target arm64-apple-macosx14.2 -O \
-  CaptureHelper.swift CaptureRun.swift SegmentAudio.swift SegmentEncoder.swift \
+  CaptureHelper.swift CaptureRun.swift SegmentAudio.swift SystemAudio.swift SegmentEncoder.swift \
   CaptureSize.swift MicrophoneSource.swift WindowSelector.swift WindowVideoSource.swift \
   -o meeting-capture-macos
 ```
 
-La prueba de permisos requiere el bundle de ensayo con identidad y descripción de micrófono. `CaptureSizeTests.swift` corresponde al target XCTest. La compilación y el enlace siguen pendientes en un Mac real.
+La prueba de permisos requiere el bundle de ensayo con identidad y descripción de micrófono. `CaptureSizeTests.swift` corresponde al target XCTest. El helper se ha compilado y enlazado en Apple Silicon.
 
 `SegmentEncoder` usa AVAssetWriter con H.264 Main 3.1 a 15 fps, 2,5 Mbps nominales y AAC mono de 48 kHz a 64 kbps. Mantiene la geometría durante la grabación. Cada escritor finaliza de manera independiente 30 cuadros (2 s) o un tramo final más corto. Los intervalos reportados parten de cero, son contiguos y redondean el final al milisegundo. Verificar formato efectivo, aceleración, AAC priming y coincidencia de parámetros para remux en Mac. [Finalización de AVAssetWriter](https://developer.apple.com/documentation/avfoundation/avassetwriter/finishwriting(completionhandler:)) · [Parámetros de video](https://developer.apple.com/documentation/avfoundation/video-settings)
 
@@ -34,9 +34,9 @@ El worker lanza `meeting-capture-macos <directorio-absoluto-existente>` como hij
 
 | Dirección | Mensajes |
 |---|---|
-| Rust → Swift | `{"version":1,"command":"select"}`, luego `start` tras `selected`. `stop` detiene o abandona selección. `shutdown` solicita salida. `segment_ack` incluye el campo `file` exacto |
+| Rust → Swift | `{"version":1,"command":"select"}`, luego `start` tras `selected`. Solo `systemAudio: true` activa el audio de aplicación. `stop` detiene o abandona selección. `shutdown` solicita salida. `segment_ack` incluye el campo `file` exacto |
 | Swift → Rust | `ready`, `selected`, `selection_cancelled`, `recording`, `segment_ready`, `stopped`, `error`. Todos incluyen `version:1` y `event`. `error` incluye `message` y termina el helper |
 
-`segment_ready` entrega `file` (basename `helper-<uuid>-<índice>.mp4.tmp`, índice desde cero), `start_ms` y `end_ms`. Se emite después de que AVAssetWriter confirma la finalización. Rust valida directorio reservado, basename, archivo regular sin symlink, índice y continuidad desde cero. Rust ejecuta `recording::commit` y solo tras publicar el manifiesto emite `fragment_committed` para GPUI y responde con `segment_ack`. Ante fallo de commit, cierra la entrada o termina el helper y preserva el prefijo confirmado. `stopped` espera el último ACK. EOF termina el helper y deja temporales para que Rust pueda identificarlos. Tras `selection_cancelled` el worker puede cerrar el helper o enviar `shutdown`.
+`segment_ready` entrega `file` (basename `helper-<uuid>-<índice>.mp4.tmp`, índice desde cero), `start_ms` y `end_ms`. También entrega `origin_epoch_ms` para vincular el video a las intervenciones por hora. Se emite después de que AVAssetWriter confirma la finalización. Rust valida directorio reservado, basename, archivo regular sin symlink, índice y continuidad desde cero. Rust ejecuta `recording::commit` y solo tras publicar el manifiesto emite `fragment_committed` para GPUI y responde con `segment_ack`. Ante fallo de commit, cierra la entrada o termina el helper y preserva el prefijo confirmado. `stopped` espera el último ACK. EOF termina el helper y deja temporales para que Rust pueda identificarlos. Tras `selection_cancelled` el worker puede cerrar el helper o enviar `shutdown`.
 
 El puente Rust fue acordado con su propietario y queda por conectar. Ver [MACOS-STATUS.md](../../../MACOS-STATUS.md) para compilación y pruebas de aceptación.

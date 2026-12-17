@@ -35,13 +35,25 @@ pub(crate) fn service_url(key: &str, default: &str) -> String {
 }
 
 pub async fn synthesize(text: &str) -> Option<String> {
+    synthesize_with(text,None).await
+}
+
+async fn synthesize_with(text:&str, preview:Option<(&str,f64)>)->Option<String>{
+    let mut payload=json!({"text":text});
+    if let Some((voice,speed))=preview {
+        payload["voice"]=json!(voice);
+        payload["speed"]=json!(speed);
+    } else {
+        if let Some(voice)=crate::settings::runtime_model("TTS_VOICE"){payload["voice"]=json!(voice)}
+        if let Some(speed)=crate::settings::runtime_model("TTS_SPEED").and_then(|s|s.parse::<f64>().ok()){payload["speed"]=json!(speed)}
+    }
     let reply = SYNTHESIS
         .post(format!(
             "{}/",
             service_url("TTS_URL", "http://localhost:15002")
         ))
         .timeout(Duration::from_secs(60))
-        .json(&json!({ "text": text }))
+        .json(&payload)
         .send()
         .await
         .ok()?
@@ -77,6 +89,14 @@ async fn speak_advice(body: Body) -> Response {
         || text.encode_utf16().count() > 500
     {
         return StatusCode::BAD_REQUEST.into_response();
+    }
+    if let Some(preview)=value.get("localPreview").filter(|v|!v.is_null()){
+        let Some(voice @ ("em_alex"|"ef_dora"|"em_santa"))=preview["voice"].as_str() else {return StatusCode::BAD_REQUEST.into_response()};
+        let Some(speed)=preview["speed"].as_str().and_then(|v|v.parse::<f64>().ok()).filter(|v|(0.5..=2.).contains(v)) else {return StatusCode::BAD_REQUEST.into_response()};
+        return match synthesize_with(text,Some((voice,speed))).await {
+            Some(audio)=>Json(json!({"audio":audio})).into_response(),
+            None=>StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        }
     }
     let shared_root=std::env::var_os("COPILOT_SHARED_ROOT").map(std::path::PathBuf::from).unwrap_or_else(||std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
     let config=match pilot::realtime_voice::config(&shared_root) {Ok(v)=>v,Err(e)=>return (StatusCode::BAD_REQUEST,Json(json!({"error":e}))).into_response()};
