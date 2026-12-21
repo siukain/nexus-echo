@@ -36,6 +36,9 @@ impl Drafts {
         if !state["callId"].is_string() {
             return Default::default();
         }
+        // Windows persist uses a native rename; preserve extended paths for deep profiles.
+        #[cfg(windows)]
+        let root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
         let dir = root.join("drafts").join(key(&state["callId"]));
         let path = dir.join(format!(
             "{}.json",
@@ -129,6 +132,7 @@ fn restart_revisions_and_discard() {
     let mut edits = store.load(tmp.path(), &state);
     edits[1] = Some("Mensaje A".into());
     store.save(&edits);
+    assert!(!store.failed, "draft save failed");
     let mut store = Drafts::default();
     assert_eq!(store.load(tmp.path(), &state), edits);
     state["callId"] = json!("B");

@@ -35,8 +35,19 @@ fn tasks(report: &Value) -> String {
     }
     rows.iter()
         .map(|r| {
+            let ids = entries(&r["evidence"]).iter()
+                .filter_map(|e| e["segmentId"].as_str())
+                .filter(|id| !id.trim().is_empty())
+                .collect::<Vec<_>>().join(", ");
+            let source = if ids.is_empty() {
+                tr("Sin referencia", "No reference").to_owned()
+            } else {
+                format!("{} {ids}", tr("Segmentos", "Segments"))
+            };
             format!(
-                "• {} · {} · {}",
+                "- {} · {} · {} · {} · {}",
+                tr("Por validar", "To verify"),
+                source,
                 text(&r["action"], ""),
                 text(&r["owner"], tr("Responsable pendiente", "Owner pending")),
                 text(&r["date"], tr("Fecha pendiente", "Date pending"))
@@ -122,7 +133,7 @@ pub(super) fn generate(tab: usize, r: &Value, agenda: &Value) -> String {
         }
         3 => serde_json::to_string_pretty(&next_agenda(r, client)).unwrap_or_default(),
         _ => format!(
-            "{} · {client}\n\n{}\n\n{}\n{}{}",
+            "# {} · {client}\n\n{}\n\n## {}\n\n{}{}",
             tr("Minuta ejecutiva", "Executive summary"),
             text(&r["summary"], ""),
             tr("Tareas por confirmar", "Tasks to confirm"),
@@ -132,7 +143,7 @@ pub(super) fn generate(tab: usize, r: &Value, agenda: &Value) -> String {
     }
 }
 const FILES: [&str; 4] = [
-    "minuta.txt",
+    "minuta.md",
     "correo.txt",
     "propuesta.txt",
     "proxima-pauta.json",
@@ -554,6 +565,14 @@ impl Demo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn minutes_preserve_sources_without_exposing_quotes() {
+        let r = json!({"commitments":[{"action":"Revisar enero","evidence":[{"segmentId":"S17","quote":"private"},{"segmentId":"S21"}]}]});
+        let draft = generate(0, &r, &json!({}));
+        assert!(draft.contains("S17, S21"));
+        assert!(draft.contains(tr("Por validar", "To verify")));
+        assert!(!draft.contains("private"));
+    }
     #[test]
     fn drafts_keep_private_feedback_out_and_carry_open_items() {
         let r = json!({"summary":"Piloto","commitments":[{"action":"Enviar demo","owner":"Ana","date":null,"evidence":[{"quote":"Confidencial"}]}],"improvements":[{"observation":"Confidencial"}],"unknowns":["¿Cuándo?"],"objectiveResults":[{"status":"parcial","nextQuestion":"¿Cuándo?"},{"status":"cumplido","nextQuestion":"Resuelto"}]});

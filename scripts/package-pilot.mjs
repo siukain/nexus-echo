@@ -33,6 +33,11 @@ if(!process.argv.includes('--verify')) {
   writeFileSync(join(dest,'bundle.json'),JSON.stringify({schema:1,sha256},null,2));
 }
 const manifest=JSON.parse(readFileSync(join(dest,'bundle.json'),'utf8'));
+if (manifest?.schema !== 1 || Object.keys(manifest).length !== 2 ||
+    !manifest.sha256 || Object.keys(manifest.sha256).length !== Object.keys(files).length ||
+    !Object.keys(files).every(name => Object.hasOwn(manifest.sha256, name))) {
+  throw Error('El manifiesto no coincide con los recursos del piloto');
+}
 const approved=new Set([...Object.keys(files),'bundle.json']);
 for (const entry of readdirSync(dest,{recursive:true,withFileTypes:true})) {
   const file=relative(dest,join(entry.parentPath,entry.name)).replaceAll('\\','/');
@@ -41,6 +46,6 @@ for (const entry of readdirSync(dest,{recursive:true,withFileTypes:true})) {
   if(file!=='bundle.json' && digest(join(dest,file))!==manifest.sha256[file]) throw Error('Hash incorrecto: '+file);
 }
 if(approved.size) throw Error('Faltan archivos: '+Array.from(approved));
-console.log('Paquete validado. Diez archivos y manifiesto, sin perfiles, credenciales ni grabaciones.');
+console.log('Paquete validado.', Object.keys(files).length, 'archivos y manifiesto.');
 
 

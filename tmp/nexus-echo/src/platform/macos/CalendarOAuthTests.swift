@@ -26,11 +26,11 @@ final class Memory:Vault {
                 if body["grant_type"]=="refresh_token"{
                     refreshCount+=1
                     if reject{throw Issue.reconnect}
-                    return ["access_token":"rotated-access","refresh_token":"rotated-refresh","expires_in":3600.0]
+                    return ["access_token":"mock-a2","refresh_token":"mock-r2","expires_in":3600.0]
                 }
                 precondition(body["code"]=="test-code" && body["redirect_uri"]==authFields["redirect_uri"])
                 precondition(base64url(Data(SHA256.hash(data:Data(body["code_verifier"]!.utf8))))==authFields["code_challenge"])
-                return ["access_token":"fake-access","refresh_token":"fake-refresh","expires_in":expired ? 1.0:3600.0]
+                return ["access_token":"fake-access","refresh_token":"mock-r1","expires_in":expired ? 1.0:3600.0]
             }
             precondition(req.httpMethod=="GET" && req.value(forHTTPHeaderField:"Authorization")!.hasPrefix("Bearer "))
             if url==provider.profile{return ["id":subject,"sub":subject,"email":subject+"@example.org"]}
@@ -66,9 +66,9 @@ final class Memory:Vault {
         expired=true
         let both=try await app.run("connect",provider:.outlook)
         precondition((both["rows"] as! [JSON]).count==2 && vault.accounts.count==2)
-        precondition(vault.accounts[1].refresh=="rotated-refresh" && refreshCount==1)
+        precondition(vault.accounts[1].refresh=="mock-r2" && refreshCount==1)
         let encoded=String(decoding:try JSONSerialization.data(withJSONObject:both),as:UTF8.self)
-        for secret in ["fake-access","fake-refresh","rotated-access","rotated-refresh","do-not-return"]{precondition(!encoded.contains(secret))}
+        for secret in ["fake-access","mock-r1","mock-a2","mock-r2","do-not-return"]{precondition(!encoded.contains(secret))}
         reject=true
         vault.accounts[1].expires=0
         let partial=try await app.run("sync")

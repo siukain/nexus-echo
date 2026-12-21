@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 
 // Read staged bytes, including files added with -f. Never print matched values.
@@ -27,7 +28,9 @@ for(const {file,mode,stage} of rows){
  if(!/^100(644|755)$/.test(mode)||stage!=='0') report('tipo o conflicto');
  if(file.startsWith('desktop/'))report('prototipo anterior');
  if(file!=='.env.example' && /(?:^|\/)(?:\.env(?:\..*)?|\.npmrc|\.netrc|\.aws|\.ssh|\.codex|data|Pautas|profiles|recordings|logs|artifacts|target|node_modules|credentials[^/]*\.json|auth\.json|tokens?\.json|secrets?(?:\..*)?|id_(?:rsa|ed25519))(?:\/|$)|\.(?:pem|key|pfx|p12|db|sqlite\d*|log|zip|exe|dll|mp4|wav|pcm|har)$/i.test(file))report('archivo privado o generado');
- if(bytes.includes(0))report('binario sin revisar');
+ const reviewedIcon=file==='assets/NexusEcho.png' &&
+   createHash('sha256').update(bytes).digest('hex')==='b1cb66456db226c54c8ded5cb7ae180478a95329f786f056083a2342f49ba3de';
+ if(bytes.includes(0) && !reviewedIcon)report('binario sin revisar');
  const text=bytes.toString('utf8');
  if(file==='.env.example' && /^\s*(?:export\s+)?\w*(?:KEY|TOKEN|SECRET|PASSWORD)\s*=[ \t]*[^\s#]/im.test(text))report('valor en plantilla');
   const fixture={

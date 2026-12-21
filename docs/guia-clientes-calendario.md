@@ -14,7 +14,7 @@ Si ya estás preparando una reunión, entra en **Reuniones → Preparar → Cont
 2. En el navegador, elige tu cuenta y autoriza la lectura de eventos. Vuelve a Nexus Echo.
 3. En **Inicio → Próximas reuniones**, selecciona un evento para preparar su pauta.
 
-Puedes añadir varias cuentas. Nexus Echo consulta el calendario principal de cada una al abrir la aplicación y cada 15 minutos. Para hacerlo antes, pulsa **Actualizar calendarios**. Si la sesión vence y la app te pide volver a conectarte, elige la misma cuenta.
+Puedes añadir varias cuentas. Pulsa **Actualizar calendarios** para consultar las cuentas guardadas. El piloto no realiza consultas periódicas ni al arrancar. Si la sesión vence y la app te pide volver a conectarte, elige la misma cuenta.
 
 Para retirar una cuenta de este Mac, pulsa **Desconectar** y confirma. Tus eventos originales se conservan. Para retirar también el permiso de acceso, revócalo en Google o Microsoft.
 

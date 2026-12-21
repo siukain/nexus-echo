@@ -36,9 +36,10 @@ jobs:
           ffprobe -version
       - run: cargo build --bin capture-worker --locked --manifest-path tmp/nexus-echo/Cargo.toml
       - run: cargo test --locked --manifest-path tmp/nexus-echo/Cargo.toml
-      - run: node --test tmp/nexus-echo/client_memory.test.mjs
+      - run: node --test tmp/nexus-echo/client_memory.test.mjs tmp/nexus-echo/src/integrations.test.mjs
       - run: node scripts/test-pilot-synthetic.mjs
       - run: node scripts/pilot-desktop.mjs --build-only
+      - run: node scripts/package-pilot.mjs
       - name: Verify isolated server restart
         run: cargo test --locked --manifest-path tmp/nexus-echo/Cargo.toml --bin nexus-echo -- --ignored isolated_server_restart
         env:

@@ -1,0 +1,369 @@
+{
+  "config": {
+    "runs": 1,
+    "logicalCpus": 20,
+    "native": false,
+    "gpu": [
+      "Meta Virtual Monitor",
+      "SudoMaker Virtual Display Adapter",
+      "NVIDIA GeForce RTX 2070 SUPER"
+    ],
+    "seconds": 60,
+    "cpu": [
+      "12th Gen Intel(R) Core(TM) i7-12700F"
+    ],
+    "idle": 30,
+    "encoder": "pipe",
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "resume": true,
+    "markers": true
+  },
+  "durationSeconds": 66.026,
+  "sha256": "6A66B2680EEEA43BF49B4640E110A308E98720153F7A340B4637D4C37957A522",
+  "phases": [
+    {
+      "phase": "capture",
+      "samples": 639,
+      "peakPrivateMiB": 169.51,
+      "timeMs": 94475,
+      "processes": [
+        {
+          "name": "nexus-echo",
+          "privateBytes": 74850304,
+          "residentBytes": 85012480
+        },
+        {
+          "name": "capture-worker",
+          "privateBytes": 60424192,
+          "residentBytes": 59752448
+        },
+        {
+          "name": "pilot",
+          "privateBytes": 3424256,
+          "residentBytes": 21954560
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1171456,
+          "residentBytes": 7528448
+        },
+        {
+          "name": "codex-notices",
+          "privateBytes": 2207744,
+          "residentBytes": 11939840
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1277952,
+          "residentBytes": 7634944
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1277952,
+          "residentBytes": 7634944
+        },
+        {
+          "name": "ffmpeg",
+          "privateBytes": 31830016,
+          "residentBytes": 31428608
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1277952,
+          "residentBytes": 7634944
+        }
+      ]
+    },
+    {
+      "phase": "export",
+      "samples": 19,
+      "peakPrivateMiB": 107.37,
+      "timeMs": 110034,
+      "processes": [
+        {
+          "name": "nexus-echo",
+          "privateBytes": 74715136,
+          "residentBytes": 84877312
+        },
+        {
+          "name": "capture-worker",
+          "privateBytes": 2072576,
+          "residentBytes": 10866688
+        },
+        {
+          "name": "pilot",
+          "privateBytes": 3424256,
+          "residentBytes": 21954560
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1171456,
+          "residentBytes": 7528448
+        },
+        {
+          "name": "codex-notices",
+          "privateBytes": 2207744,
+          "residentBytes": 11939840
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1277952,
+          "residentBytes": 7634944
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1282048,
+          "residentBytes": 7639040
+        },
+        {
+          "name": "ffmpeg",
+          "privateBytes": 26435584,
+          "residentBytes": 29069312
+        }
+      ]
+    },
+    {
+      "phase": "idle",
+      "samples": 380,
+      "peakPrivateMiB": 79.76,
+      "timeMs": 7075,
+      "processes": [
+        {
+          "name": "nexus-echo",
+          "privateBytes": 75706368,
+          "residentBytes": 85762048
+        },
+        {
+          "name": "pilot",
+          "privateBytes": 3174400,
+          "residentBytes": 21708800
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1171456,
+          "residentBytes": 7528448
+        },
+        {
+          "name": "codex-notices",
+          "privateBytes": 2301952,
+          "residentBytes": 11988992
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1277952,
+          "residentBytes": 7634944
+        }
+      ]
+    },
+    {
+      "phase": "paused",
+      "samples": 38,
+      "peakPrivateMiB": 79.09,
+      "timeMs": 97464,
+      "processes": [
+        {
+          "name": "nexus-echo",
+          "privateBytes": 74854400,
+          "residentBytes": 85016576
+        },
+        {
+          "name": "pilot",
+          "privateBytes": 3424256,
+          "residentBytes": 21954560
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1171456,
+          "residentBytes": 7528448
+        },
+        {
+          "name": "codex-notices",
+          "privateBytes": 2207744,
+          "residentBytes": 11939840
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1277952,
+          "residentBytes": 7634944
+        }
+      ]
+    },
+    {
+      "phase": "post",
+      "samples": 38,
+      "peakPrivateMiB": 79.1,
+      "timeMs": 112438,
+      "processes": [
+        {
+          "name": "nexus-echo",
+          "privateBytes": 74862592,
+          "residentBytes": 85024768
+        },
+        {
+          "name": "pilot",
+          "privateBytes": 3424256,
+          "residentBytes": 21954560
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1171456,
+          "residentBytes": 7528448
+        },
+        {
+          "name": "codex-notices",
+          "privateBytes": 2207744,
+          "residentBytes": 11939840
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1277952,
+          "residentBytes": 7634944
+        }
+      ]
+    },
+    {
+      "phase": "recover",
+      "samples": 16,
+      "peakPrivateMiB": 101.66,
+      "timeMs": 107389,
+      "processes": [
+        {
+          "name": "nexus-echo",
+          "privateBytes": 74715136,
+          "residentBytes": 84877312
+        },
+        {
+          "name": "capture-worker",
+          "privateBytes": 1978368,
+          "residentBytes": 10747904
+        },
+        {
+          "name": "pilot",
+          "privateBytes": 3424256,
+          "residentBytes": 21954560
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1171456,
+          "residentBytes": 7528448
+        },
+        {
+          "name": "codex-notices",
+          "privateBytes": 2207744,
+          "residentBytes": 11939840
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1277952,
+          "residentBytes": 7634944
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1269760,
+          "residentBytes": 7634944
+        },
+        {
+          "name": "ffprobe",
+          "privateBytes": 20553728,
+          "residentBytes": 23355392
+        }
+      ]
+    },
+    {
+      "phase": "resumed",
+      "samples": 82,
+      "peakPrivateMiB": 168.93,
+      "timeMs": 103397,
+      "processes": [
+        {
+          "name": "nexus-echo",
+          "privateBytes": 74854400,
+          "residentBytes": 85016576
+        },
+        {
+          "name": "capture-worker",
+          "privateBytes": 59817984,
+          "residentBytes": 56057856
+        },
+        {
+          "name": "pilot",
+          "privateBytes": 3424256,
+          "residentBytes": 21954560
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1171456,
+          "residentBytes": 7528448
+        },
+        {
+          "name": "codex-notices",
+          "privateBytes": 2207744,
+          "residentBytes": 11939840
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1277952,
+          "residentBytes": 7634944
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1265664,
+          "residentBytes": 7634944
+        },
+        {
+          "name": "ffmpeg",
+          "privateBytes": 31842304,
+          "residentBytes": 31629312
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1273856,
+          "residentBytes": 7634944
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "samples": 64,
+      "peakPrivateMiB": 109.98,
+      "timeMs": 950,
+      "processes": [
+        {
+          "name": "nexus-echo",
+          "privateBytes": 83443712,
+          "residentBytes": 92684288
+        },
+        {
+          "name": "pilot",
+          "privateBytes": 3117056,
+          "residentBytes": 12075008
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1171456,
+          "residentBytes": 7528448
+        },
+        {
+          "name": "codex-notices",
+          "privateBytes": 2301952,
+          "residentBytes": 7065600
+        },
+        {
+          "name": "node",
+          "privateBytes": 22708224,
+          "residentBytes": 45178880
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1277952,
+          "residentBytes": 7634944
+        },
+        {
+          "name": "conhost",
+          "privateBytes": 1302528,
+          "residentBytes": 7839744
+        }
+      ]
+    }
+  ]
+}

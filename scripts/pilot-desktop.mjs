@@ -1,7 +1,11 @@
 import {execFileSync} from 'node:child_process';
-import {copyFileSync, mkdirSync} from 'node:fs';
-import {resolve, dirname} from 'node:path';
+import {copyFileSync, existsSync, mkdirSync} from 'node:fs';
+import {homedir} from 'node:os';
+import {resolve, dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+
+const localCargo = join(homedir(), '.cargo', 'bin', 'cargo.exe');
+const cargo = process.env.CARGO || (process.platform === 'win32' && existsSync(localCargo) ? localCargo : 'cargo');
 
 if (process.argv.includes('--windows') && process.platform !== 'win32') {
   throw Error('build:windows requiere Windows x64.');
@@ -27,7 +31,7 @@ const server = resolve(root, 'rust/app');
 const options = {cwd: root, stdio: 'inherit'};
 const exe = name => name + (process.platform === 'win32' ? '.exe' : '');
 for (const [dir, bins] of [[server, ['pilot', 'codex-notices']], [ui, ['nexus-echo', 'capture-worker']]]) {
-  execFileSync('cargo', ['build', '--locked', '--release', '--manifest-path', resolve(dir,'Cargo.toml'),
+  execFileSync(cargo, ['build', '--locked', '--release', '--manifest-path', resolve(dir,'Cargo.toml'),
     '--target-dir', resolve(dir,'target'), ...bins.flatMap(name => ['--bin', name])], options);
 }
 if (!process.argv.includes('--build-only')) {

@@ -13,7 +13,6 @@ pub(super) struct Web {
     login: Option<ChildStdin>,
     confirm: Option<String>,
     message: String,
-    checked: bool,
     #[cfg(test)]
     preview_enabled: bool,
 }
@@ -92,7 +91,6 @@ impl Web {
             .cloned()
             .collect();
         self.events.sort_by_key(|r| r["time"].as_u64());
-        self.checked = true;
         self.message = if self.errors.as_object().is_some_and(|e| !e.is_empty()) {
             tr(
                 "Revisa las cuentas en Configuración → Integraciones.",
@@ -117,15 +115,6 @@ impl Web {
     }
 }
 impl Demo {
-    pub(crate) fn sync_web_if_needed(&mut self, cx: &mut Context<Self>) {
-        let web = &self.meeting_ui.web;
-        if !web.busy
-            && (!web.checked || !web.accounts.is_empty())
-            && (enabled("google") || enabled("outlook"))
-        {
-            self.calendar_action("sync", "", None, cx);
-        }
-    }
     fn calendar_action(
         &mut self,
         action: &'static str,
@@ -202,7 +191,10 @@ impl Demo {
     }
     pub(super) fn web_status(&self, cx: &Context<Self>) -> gpui::Div {
         let web = &self.meeting_ui.web;
-        if web.message.is_empty() && web.accounts.is_empty() {
+        let available = !web.accounts.is_empty() || enabled("google") || enabled("outlook");
+        #[cfg(test)]
+        let available = available || web.preview_enabled;
+        if web.message.is_empty() && !available {
             return div();
         }
         div()
@@ -222,9 +214,9 @@ impl Demo {
                         })),
                 )
             })
-            .when(!web.busy && !web.accounts.is_empty(), |v| {
+            .when(!web.busy && available, |v| {
                 v.child(
-                    button("sync-calendars")
+                    button("sync-calendars").debug_selector(|| "sync-calendars".into())
                         .child(tr("Actualizar calendarios", "Refresh calendars"))
                         .on_click(
                             cx.listener(|this, _, _, cx| {
@@ -325,6 +317,9 @@ impl Demo {
         })
     }
     pub(crate) fn web_settings(&self, cx: &Context<Self>) -> gpui::Div {
+        let show_web = cfg!(target_os="macos");
+        #[cfg(test)]
+        let show_web = show_web || self.meeting_ui.web.preview_enabled;
         div().flex().flex_col().gap_3().flex_shrink_0()
             .child(secondary(tr("Consulta eventos de los próximos siete días. Nexus Echo no modifica tu calendario.","See the next seven days of events. Nexus Echo never edits your calendar.")))
             .child(theme::card()
@@ -337,7 +332,7 @@ impl Demo {
               .child(secondary(tr("Importa una invitación .ics sin conectar una cuenta.","Import an .ics invitation without linking an account.")))
               .child(div().flex().child(button("import-events").debug_selector(||"import-events".into()).child(tr("Importar ICS","Import ICS"))
               .on_click(cx.listener(|this,_,window,cx|{this.navigate(Page::Home,window,cx);this.load_source("ics",cx)})))))
-            .when(cfg!(target_os="macos"),|v|v.child(self.web_status(cx))
+            .when(show_web,|v|v.child(self.web_status(cx))
             .child(self.web_entry("google",cx)).child(self.web_entry("outlook",cx)))
     }
 }
@@ -369,7 +364,7 @@ mod tests {
         });
         cx.simulate_resize(gpui::size(px(1100.), px(850.)));
         cx.update(|w, app| w.draw(app).clear(app));
-        for selector in ["web-connect-google", "web-connect-outlook"] {
+        for selector in ["sync-calendars", "web-connect-google", "web-connect-outlook"] {
             assert!(cx.debug_bounds(selector).is_some(), "{selector}")
         }
         for selector in ["disconnect-account-0", "keep-account-0"] {

@@ -534,13 +534,6 @@ fn main() {
         cx.open_window(WindowOptions { show: !start_hidden, focus: !start_hidden, window_bounds: Some(WindowBounds::Windowed(bounds)), window_min_size: Some(size(px(420.), px(400.))),
             titlebar: Some(gpui::TitlebarOptions { title: Some("Nexus Echo".into()), ..Default::default() }), ..Default::default() },
                         move |window, cx| cx.new(|cx| {
-                #[cfg(target_os="macos")]
-                cx.spawn(async move|this,cx|{
-                    loop {
-                        if this.update(cx,|this:&mut Demo,cx|this.sync_web_if_needed(cx)).is_err(){break}
-                        cx.background_executor().timer(Duration::from_secs(900)).await;
-                    }
-                }).detach();
                 let notice_task=cx.background_executor().spawn(async move {
                     let root=notice_root();
                     std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
