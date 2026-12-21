@@ -186,12 +186,39 @@ pub(super) fn window_label(source: &Value) -> String {
     }
 }
 
+fn level_view(levels:&Value)->Div {
+    let en=crate::i18n::english();
+    let usage=&levels["usage"];
+    div().flex().flex_col().gap_1().text_sm()
+        .children([("mic","Mic"),("app","App")].into_iter().filter_map(|(channel,label)|{
+            let sample=&levels[channel];
+            let raw=sample["peak"].as_u64()?.min(32768);
+            let db=20.*(raw.max(1) as f32/32768.).log10();
+            let quiet=sample["quiet"].as_u64().unwrap_or(0);
+            let status=if quiet>=10 {if en {"Check silence"}else{"Revisar silencio"}}else if raw>=32760 {if en {"Clipping"}else{"Saturación"}}else{""};
+            let seconds=sample["activeMs"].as_u64().unwrap_or(0)/1000;
+            Some(div().flex().flex_wrap().items_center().gap_2()
+                .child(label).child(theme::meter(((db+60.)/60.).clamp(0.,1.)))
+                .child(if raw==0 {"−∞ dBFS".to_owned()}else{format!("{db:.0} dBFS")})
+                .child(format!("{} {seconds} s",if en {"Signal"}else{"Señal"}))
+                .child(div().text_color(rgb(theme::WARNING)).child(status)))
+        }))
+        .child(div().text_color(rgb(theme::MUTED)).child(format!("{} · CPU {}% · {} {} MiB",if en {"Capture"}else{"Captura"},usage["cpu"],if en {"Peak RAM"}else{"RAM máx."},usage["peakMiB"])))
+}
+
 pub(super) struct CaptureUi {
     diagnostic: super::diagnostic::Diagnostic,
     diagnostic_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     diagnostic_message: String,
+    levels: Value,
+    pub local_whisper:bool,
+    pub speech_status:String,
+    speech_tick:Option<Instant>,
+    pub interruption:String,
     pub phase: CapturePhase,
     pub latest: Option<RecordingFiles>,
+    history: Vec<Value>,
+    history_busy: bool,
     pub selector_focus: FocusHandle,
     pub cancel_focus: FocusHandle,
     pub stop_focus: FocusHandle,
@@ -204,7 +231,7 @@ pub(super) struct CaptureUi {
     microphone_focus: FocusHandle,
     microphones_loading: bool,
     microphones_open: bool,
-    experimental: bool,
+    pub(crate) experimental: bool,
     legacy_encoder: bool,
     source: String,
     microphone: String,
@@ -212,6 +239,8 @@ pub(super) struct CaptureUi {
     cancel_export_requested: bool,
     #[cfg(target_os = "macos")]
     focus_native_confirmation: bool,
+    #[cfg(target_os = "macos")]
+    system_audio: bool,
 }
 
 impl CaptureUi {
@@ -220,8 +249,11 @@ impl CaptureUi {
             diagnostic: Default::default(),
             diagnostic_cancel: None,
             diagnostic_message: String::new(),
+            levels: Value::Null,local_whisper:false,speech_tick:None,speech_status:String::new(),interruption:String::new(),
             phase: CapturePhase::Idle,
             latest: None,
+            history: vec![],
+            history_busy: false,
             selector_focus: cx.focus_handle().tab_stop(true),
             cancel_focus: cx.focus_handle().tab_stop(true),
             stop_focus: cx.focus_handle().tab_stop(true),
@@ -242,9 +274,14 @@ impl CaptureUi {
             cancel_export_requested: false,
             #[cfg(target_os = "macos")]
             focus_native_confirmation: false,
+            #[cfg(target_os = "macos")]
+            system_audio: false,
         }
     }
 
+    pub fn delayed(&self)->bool{
+        self.local_whisper && self.phase==CapturePhase::Recording && self.speech_tick.or(self.started).is_some_and(|t|t.elapsed().as_secs()>18)
+    }
     pub fn in_call(&self) -> bool {
         matches!(
             self.phase,
@@ -322,6 +359,17 @@ impl Demo {
 
     pub(super) fn update_capture(&mut self, event: CaptureUpdate, cx: &mut Context<Self>) {
         match event {
+            CaptureUpdate::Levels(levels)=>if self.capture_ui.phase==CapturePhase::Recording { self.capture_ui.levels=levels; },
+            CaptureUpdate::LocalSpeech(call,message)=>if self.meeting_ui.call.as_ref()==Some(&call){self.capture_ui.speech_tick=Some(Instant::now());self.capture_ui.speech_status=message;},
+            CaptureUpdate::Interrupted(id,error)=>{
+                self.update_capture(CaptureUpdate::Phase(CapturePhase::Idle,error.clone()),cx);
+                self.capture_ui.interruption=format!("Captura interrumpida · {error}");
+                self.show_meeting_stage(super::meeting_ui::Stage::Review);
+                if self.capture.send_for_recording("recover",&id).is_ok(){
+                    self.capture_ui.phase=CapturePhase::Recovering;
+                    self.capture_status="Verificando segmentos guardados…".into();
+                }
+            }
             CaptureUpdate::Transcription(event) => self.on_live_transcription_event(event, cx),
             CaptureUpdate::Windows(windows) if self.selection.open => {
                 self.capture_ui.windows_loading = false;
@@ -349,9 +397,15 @@ impl Demo {
                     self.capture_ui.focus_native_confirmation = previous != CapturePhase::Selected;
                 }
                 if phase == CapturePhase::Recording && self.capture_ui.started.is_none() {
+                    self.capture_ui.levels=Value::Null;
+                    self.capture_ui.interruption.clear();
+                    self.capture_ui.speech_status.clear();
+                    self.capture_ui.speech_tick=None;
                     self.capture_ui.started = Some(Instant::now());
                     self.show_meeting_stage(super::meeting_ui::Stage::Live);
                 } else if phase == CapturePhase::Idle {
+                    #[cfg(target_os = "macos")]
+                    { self.capture_ui.system_audio=false; self.capture_ui.local_whisper=false; }
                     if self.capture_ui.started.take().is_some() {
                         self.capture_ui
                             .buttons
@@ -411,6 +465,27 @@ impl Demo {
     }
 
     #[cfg(target_os = "macos")]
+    fn check_storage(&mut self, cx: &mut Context<Self>) {
+        let Some(generation)=self.capture_ui.diagnostic.begin() else {return};
+        self.capture_ui.diagnostic_message = if crate::i18n::english() {"Checking…"} else {"Comprobando…"}.into();
+        let task = cx.background_executor().spawn(async {
+            super::diagnostic::storage(&crate::pilot_profile().join("recordings"))
+        });
+        cx.spawn(async move |this,cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this,cx| {
+                if !this.capture_ui.diagnostic.finish(generation,result.is_ok()) {return}
+                this.capture_ui.diagnostic_message=match result {
+                    Ok(bytes)=>crate::ui_format!("Escritura verificada · {:.1} GiB libres","Write verified · {:.1} GiB free", bytes as f64/1073741824.),
+                    Err(e)=>e,
+                };
+                cx.notify();
+            });
+        }).detach();
+        cx.notify();
+    }
+
+    #[cfg(target_os = "macos")]
     fn select_native_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.capture_ui.busy() {
             return;
@@ -419,7 +494,9 @@ impl Demo {
             Ok(()) => {
                 self.capture_ui.phase = CapturePhase::Starting;
                 self.capture_ui.source = crate::i18n::text("Selector de macOS").into();
-                self.capture_ui.microphone = crate::i18n::text("Predeterminado del sistema").into();
+                self.capture_ui.microphone = if self.capture_ui.system_audio {
+                    if crate::i18n::english() { "Default + app audio" } else { "Predeterminado + audio de la app" }
+                } else { crate::i18n::text("Predeterminado del sistema") }.into();
                 self.capture_status = crate::i18n::text("Elige una ventana en el selector de macOS.").into();
                 self.capture_ui.stop_focus.focus(window, cx);
             }
@@ -433,7 +510,16 @@ impl Demo {
         if self.capture_ui.phase != CapturePhase::Selected {
             return;
         }
-        match self.capture.start_native_window() {
+        let call=if self.capture_ui.local_whisper {
+            if self.models["transcriptionMode"]["active"]=="realtime" {
+                self.capture_status="Selecciona Whisper local en Configuración y reinicia la app.".into();cx.notify();return;
+            }
+            if !self.server_online || self.meeting_ui.call.is_none() {
+                self.capture_status="Espera al servidor local antes de iniciar Whisper.".into();cx.notify();return;
+            }
+            self.meeting_ui.call.as_deref()
+        } else {None};
+        match self.capture.start_native_window(self.capture_ui.system_audio,call,self.port) {
             Ok(()) => {
                 self.capture_ui.phase = CapturePhase::Starting;
                 self.capture_status = crate::i18n::text("Preparando grabación…").into();
@@ -499,6 +585,32 @@ impl Demo {
         cx.notify();
     }
 
+    pub(crate) fn stop_from_panel(&mut self, cx: &mut Context<Self>) {
+        #[cfg(target_os = "macos")]
+        if self.capture_ui.phase == CapturePhase::Selected {
+            self.capture_command(
+                "stop",
+                CapturePhase::Stopping,
+                crate::i18n::text("Cancelando selección…"),
+                cx,
+            );
+            return;
+        }
+        if matches!(
+            self.capture_ui.phase,
+            CapturePhase::Starting | CapturePhase::Recording | CapturePhase::Paused
+        ) {
+            self.stop_live_transcription(cx);
+            self.capture_command(
+                "stop",
+                CapturePhase::Stopping,
+                crate::i18n::text("Deteniendo captura…"),
+                cx,
+            );
+        } else if self.live_transcription.busy() {
+            self.stop_live_transcription(cx)
+        }
+    }
     pub(super) fn toggle_capture_pause(&mut self, cx: &mut Context<Self>) {
         if self.capture_ui.experimental { return; }
         if self.capture_ui.phase == CapturePhase::Paused {
@@ -510,6 +622,10 @@ impl Demo {
     }
 
     pub(super) fn capture_bar(&self, cx: &Context<Self>) -> Stateful<Div> {
+        self.capture_status_bar(false, cx)
+    }
+
+    pub(super) fn capture_status_bar(&self, hide_source: bool, cx: &Context<Self>) -> Stateful<Div> {
         let phase = self.capture_ui.phase;
         let elapsed = self
             .capture_ui
@@ -572,7 +688,8 @@ impl Demo {
                             .aria_label(title.clone())
                             .child(title),
                     )
-                    .when(active_source, |view| {
+                    .when(phase==CapturePhase::Recording && self.capture_ui.levels.is_object(),|v|v.child(level_view(&self.capture_ui.levels)))
+                    .when(!hide_source && active_source && !self.capture_ui.levels.is_object(), |view| {
                         view.child(
                             div()
                                 .text_sm()
@@ -592,6 +709,7 @@ impl Demo {
                 let bar =
                     bar.child(
                         button("native-capture-start")
+                            .debug_selector(|| "native-capture-start".into())
                             .track_focus(&self.capture_ui.start_focus)
                             .aria_label(crate::i18n::text("Grabar ventana seleccionada"))
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -620,28 +738,7 @@ impl Demo {
                             .flex_shrink_0()
                             .bg(rgb(theme::DANGER_BG)).text_color(rgb(theme::DANGER)).border_color(rgb(theme::DANGER))
                             .on_click(cx.listener(|this, _, _, cx| {
-                                #[cfg(target_os = "macos")]
-                                if this.capture_ui.phase == CapturePhase::Selected {
-                                    this.capture_command(
-                                        "stop",
-                                        CapturePhase::Stopping,
-                                        crate::i18n::text("Cancelando selección…"),
-                                        cx,
-                                    );
-                                    return;
-                                }
-                                if matches!(
-                                    this.capture_ui.phase,
-                                    CapturePhase::Starting | CapturePhase::Recording | CapturePhase::Paused
-                                ) {
-                                    this.stop_live_transcription(cx);
-                                    this.capture_command(
-                                        "stop",
-                                        CapturePhase::Stopping,
-                                        crate::i18n::text("Deteniendo captura…"),
-                                        cx,
-                                    );
-                                }
+                                this.stop_from_panel(cx);
                             }))
                             .child(stop_label),
                     )
@@ -671,26 +768,38 @@ impl Demo {
     #[cfg(target_os = "macos")]
     pub(super) fn capture_controls(&self, cx: &Context<Self>) -> impl IntoElement {
         let helper_installed = super::supervisor::CaptureClient::native_window_helper_installed();
-        div()
-            .p_3()
-            .rounded_lg()
-            .bg(rgb(theme::SURFACE))
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(crate::i18n::text("Captura de ventana"))
-            .child(
-                div()
-                    .role(Role::Status)
-                    .whitespace_normal()
-                    .child(crate::i18n::status(&self.capture_status)),
-            )
+        let en = crate::i18n::english();
+
+        let idle = matches!(self.capture_status.as_str(), "" | "Captura inactiva" | "Capture idle");
+        div().p_4().rounded_lg().bg(rgb(theme::SURFACE)).flex().flex_col().gap_2()
+            .border_1().border_color(rgb(theme::EDGE))
+            .child(theme::section("\u{e8a7}",if en {"Recording"} else {"Grabación"}))
+            .child(div().text_sm().text_color(rgb(theme::MUTED)).whitespace_normal().child(if en {
+                "Choose a window first. Recording starts only after you confirm."
+            } else { "Elige una ventana. La grabación empieza cuando confirmes." }))
+            .child(self.audio_inputs(cx))
+            .when(!self.capture_ui.busy(), |v| {
+                let active=self.capture_ui.local_whisper;
+                let label=if en {"Transcribe on this Mac · Spanish (Chile)"} else {"Transcribir en este Mac · Español (Chile)"};
+                v.child(button("whisper-local").role(Role::Switch).aria_label(label)
+                    .aria_toggled(if active {gpui::Toggled::True}else{gpui::Toggled::False})
+                    .when(active,|v|v.border_color(rgb(theme::ACCENT)).bg(rgb(theme::SELECTED)))
+                    .child(format!("{}  {label}",if active {"●"}else{"○"}))
+                    .on_click(cx.listener(move |this,_,_,cx|{if !this.capture_ui.busy(){this.capture_ui.local_whisper=!active;cx.notify();}})))
+                    .when(active,|v|v.child(div().text_sm().whitespace_normal().text_color(rgb(theme::WARNING))
+                        .child(if en {"Ask for consent first. Audio is transcribed on this Mac and the text is saved with the meeting."}else{"Pide permiso antes de grabar. El audio se transcribe en este Mac y el texto se guarda con la reunión."})))
+            })
+            .child(self.storage_button(cx))
+            .when(!idle, |v| v.child(div().id("macos-capture-status").role(Role::Status)
+                .text_sm().whitespace_normal().child(crate::i18n::status(&self.capture_status))))
             .when(!helper_installed, |view| {
                 view.child(crate::i18n::text("El asistente de captura de macOS no está instalado en esta versión."))
             })
             .when(helper_installed && !self.capture_ui.busy(), |view| {
                 view.child(
-                    button("native-capture-select")
+                    button("native-capture-select").bg(rgb(theme::ACCENT)).text_color(rgb(theme::CANVAS))
+                        .mt_1().py_2().flex().gap_2().items_center().justify_center().font_weight(gpui::FontWeight::SEMIBOLD)
+                        .hover(|s|s.bg(rgb(theme::ACCENT_HOVER))).child(theme::icon("\u{e8a7}").text_color(rgb(theme::CANVAS)))
                         .track_focus(&self.capture_ui.selector_focus)
                         .aria_label(crate::i18n::text("Elegir ventana con el selector de macOS"))
                         .on_click(
@@ -841,7 +950,7 @@ impl Demo {
                                     )
                                     .aria_label(crate::i18n::text("Empezar reunión"))
                                     .debug_selector(|| "start".into())
-                                    .flex().justify_center().items_center().gap_2().py_2().font_weight(gpui::FontWeight::SEMIBOLD).child(theme::icon("\u{e768}"))
+                                    .flex().justify_center().items_center().gap_2().py_2().font_weight(gpui::FontWeight::SEMIBOLD).child(theme::icon("\u{e768}").text_color(rgb(theme::CANVAS)))
                                     .bg(rgb(theme::ACCENT))
                                     .border_color(rgb(theme::ACCENT))
                                     .text_color(rgb(theme::CANVAS))
@@ -856,6 +965,31 @@ impl Demo {
             })
     }
 
+    fn open_history(&mut self, cx: &mut Context<Self>) {
+        if self.capture_ui.busy() || self.capture_ui.history_busy {return;}
+        if !self.capture_ui.history.is_empty() {
+            self.capture_ui.history.clear(); cx.notify(); return;
+        }
+        self.capture_ui.history_busy=true;
+        let task=cx.background_executor().spawn(async { crate::client_memory::integration("history",None) });
+        cx.spawn(async move |this,cx| {
+            let result=task.await;
+            let _=this.update(cx, |this,cx| {
+                this.capture_ui.history_busy=false;
+                if this.capture_ui.busy() {return;}
+                match result {
+                    Ok(value)=> {
+                        this.capture_ui.history=value["rows"].as_array().cloned().unwrap_or_default();
+                        this.capture_status=crate::ui_format!("Grabaciones recientes · {}","Recent recordings · {}",this.capture_ui.history.len());
+                    }
+                    Err(e)=>this.capture_status=e,
+                }
+                cx.notify();
+            });
+        }).detach();
+        cx.notify();
+    }
+
     pub(super) fn recording_actions(&self, cx: &Context<Self>) -> impl IntoElement {
         let buttons = &self.capture_ui.buttons;
         div()
@@ -868,6 +1002,25 @@ impl Demo {
             .flex_col()
             .gap_2()
             .child(div().text_lg().child(crate::i18n::text("Grabación local")))
+            .when(!self.capture_ui.busy(), |v| v.child(buttons.button("recording-history",cx)
+                .on_click(cx.listener(|this,_,_,cx| this.open_history(cx)))
+                .child(match (self.capture_ui.history.is_empty(),crate::i18n::english()) {
+                    (true,false)=>"Ver historial", (false,false)=>"Cerrar historial",
+                    (true,true)=>"View history", (false,true)=>"Close history",
+                }))
+                .children(self.capture_ui.history.iter().enumerate().filter_map(|(i,item)| {
+                    let id=item["id"].as_str()?.to_owned();
+                    let partial=item["partial"]==true;
+                    let label=item["name"].as_str()?.to_owned();
+                    Some(buttons.button(("history",i),cx).child(label)
+                        .on_click(cx.listener(move |this,_,_,cx| {
+                            if this.capture_ui.busy() {return;}
+                            this.capture_ui.latest=Some(RecordingFiles{id:id.clone(),partial});
+                            this.capture_ui.history.clear();
+                            this.capture_status=crate::i18n::text("Captura inactiva").into();
+                            cx.notify();
+                        })))
+                })))
             .when(self.capture_ui.latest.is_none(), |view| {
                 view.child(crate::i18n::text("No hay grabaciones locales disponibles."))
             })
@@ -893,7 +1046,7 @@ impl Demo {
                         .child(
                             div()
                                 .mt_2()
-                                .child(crate::ui_format!("Última grabación local · {}","Latest local recording · {}", latest.id)),
+                                .child(crate::ui_format!("Grabación seleccionada · {}","Selected recording · {}", latest.id)),
                         )
                         .child(
                             div()
@@ -1186,3 +1339,51 @@ impl Demo {
 
 
 
+
+#[cfg(target_os="macos")]
+impl Demo {
+    pub(crate) fn audio_inputs(&self,cx:&Context<Self>)->Div {
+        let enabled=self.capture_ui.system_audio;
+        let en=crate::i18n::english();
+        div().flex().flex_col().gap_2()
+            .child(div().flex().items_center().gap_2().py_2().text_sm()
+                .child(theme::icon("mic").text_color(rgb(theme::MUTED)))
+                .child(if en {"Microphone"} else {"Micrófono"})
+                .child(div().flex_1())
+                .child(div().text_color(rgb(theme::MUTED)).child(if en {"System default"} else {"Predeterminado"})))
+            .when(!self.capture_ui.busy(), |v| {
+                let label = if en {"App audio"} else {"Audio de la app"};
+                v.child(button("mac-audio").debug_selector(|| "mac-audio".into())
+                    .role(Role::Switch).aria_label(label)
+                    .aria_toggled(if enabled {gpui::Toggled::True} else {gpui::Toggled::False})
+                    .bg(rgb(theme::SURFACE)).border_color(rgb(theme::SURFACE)).px_0().flex().items_center().gap_2()
+                    .hover(|d|d.text_color(rgb(theme::HINT)))
+                    .child(theme::icon("sound").text_color(rgb(theme::MUTED))).child(label)
+                    .child(div().flex_1())
+                    .child(div().w(px(34.)).h(px(20.)).rounded_full().p(px(3.)).flex().items_center()
+                        .bg(rgb(if enabled {theme::ACCENT} else {theme::THUMB}))
+                        .when(enabled,|d|d.justify_end())
+                        .child(div().size(px(14.)).rounded_full().bg(rgb(if enabled {theme::CANVAS} else {theme::TEXT}))))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if !this.capture_ui.busy() { this.capture_ui.system_audio = !this.capture_ui.system_audio; cx.notify(); }
+                    })))
+            })
+            .when(enabled, |v| v.child(div().text_sm().text_color(rgb(theme::WARNING)).whitespace_normal()
+                .child(if en { "Experimental. May include other windows of the same app. Use headphones." }
+                       else { "Experimental. Puede incluir otras ventanas de la misma app. Usa auriculares." })))
+    }
+    pub(crate) fn storage_button(&self,cx:&Context<Self>)->Div {
+        let en=crate::i18n::english();
+        div().flex().flex_col().gap_2()
+            .when(!self.capture_ui.busy(), |v| v.child(button("mac-storage")
+                .aria_label(if en {"Check storage"} else {"Comprobar almacenamiento"})
+                .px_0().flex().items_center().gap_2().bg(rgb(theme::SURFACE)).border_color(rgb(theme::SURFACE))
+                .hover(|d|d.text_color(rgb(theme::HINT)))
+                .child(theme::icon("disk").text_color(rgb(theme::MUTED)))
+                .child(if en {"Check storage"} else {"Comprobar almacenamiento"})
+                .child(div().flex_1()).child(theme::icon("arrow").text_color(rgb(theme::MUTED)))
+                .on_click(cx.listener(|this,_,_,cx| this.check_storage(cx)))))
+            .when(!self.capture_ui.diagnostic_message.is_empty(), |v| v.child(div().text_sm()
+                .child(self.capture_ui.diagnostic_message.clone())))
+    }
+}

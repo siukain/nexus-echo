@@ -17,7 +17,8 @@ final class CaptureRun {
     private let directory: URL
     private let emit: @MainActor ([String: Any]) -> Void
     private let session = UUID().uuidString.lowercased()
-    private let video = WindowVideoSource()
+    private let video: WindowVideoSource
+    private let mixer: SystemAudio?
     private let inbox = SegmentAudioInbox()
     private let microphoneQueue = DispatchQueue(label: "nexus-echo.microphone-control")
     private var encoder: SegmentEncoder?
@@ -26,9 +27,20 @@ final class CaptureRun {
     private var stopping = false
     private var audio: [SegmentAudio] = []
     private var audioWatermark: CMTime?
+    private var micLevel = ChannelMeter()
+    private var appLevel = ChannelMeter()
+    private var usage = CaptureUsage()
+    private var reportAt: Int64 = 0
+    private var timelineStart = CMTime.zero
+    private var epoch: Int64 = 0
+    private let localWhisper: Bool
     private var audioCursor: CMTime?
 
-    init(directory: URL, emit: @escaping @MainActor ([String: Any]) -> Void) {
+    init(directory: URL, systemAudio: Bool, localWhisper: Bool, emit: @escaping @MainActor ([String: Any]) -> Void) {
+        let audio = systemAudio ? SystemAudio() : nil
+        self.video = WindowVideoSource(audio: audio)
+        self.localWhisper = localWhisper
+        self.mixer = audio
         self.directory = directory
         self.emit = emit
     }
@@ -88,6 +100,11 @@ final class CaptureRun {
         }
         guard !stopping, var frame = firstFrame, let firstAudio = audio.first else { return }
         let origin = max(frame.hostTime, firstAudio.start)
+        // Map one host-time origin to wall time for every segment, without
+        // introducing a gap when encoding or acknowledging a fragment takes time.
+        let originEpoch = Int64(((Date().timeIntervalSince1970 - (now - origin).seconds) * 1000).rounded())
+        timelineStart = origin
+        epoch = originEpoch
         let dimensions = CaptureSize(width: CVPixelBufferGetWidth(frame.pixelBuffer),
                                      height: CVPixelBufferGetHeight(frame.pixelBuffer))
         var index: Int64 = 0
@@ -112,8 +129,10 @@ final class CaptureRun {
             if stopping && frameCount == 0 { writer.cancel(); break }
             let end = segmentStart + CMTime(value: Int64(frameCount), timescale: 15)
             let closing = stopping || frameCount == 30
-            let audioComplete = audioWatermark.map { $0 >= end } ?? false
-            try appendAudio(to: writer, origin: segmentStart, until: end, clipLastChunk: closing && audioComplete)
+            // Allow the screen stream 80 ms to deliver packets before sealing audio.
+            let audioLimit = mixer == nil ? end : min(end, time - CMTime(value: 80, timescale: 1000))
+            let audioComplete = audioLimit >= end && (audioWatermark.map { $0 >= end } ?? false)
+            try appendAudio(to: writer, origin: segmentStart, until: audioLimit, clipLastChunk: closing && audioComplete)
 
             if closing && audioComplete {
                 guard audioCursor.map({ end - $0 <= CMTime(value: 2, timescale: 1_000) }) == true else {
@@ -123,7 +142,7 @@ final class CaptureRun {
                 guard pending == nil else { throw Failure.ackTimeout }
                 let startMS = index * 2_000
                 let endMS = startMS + Int64((frameCount * 1_000 + 7) / 15)
-                try finish(writer, file: file, startMS: startMS, endMS: endMS)
+                try finish(writer, file: file, startMS: startMS, endMS: endMS, originEpoch: originEpoch)
                 if stopping { break }
                 index += 1
                 segmentStart = end
@@ -135,7 +154,14 @@ final class CaptureRun {
             }
             try await pause()
         }
+        publishSpeech(flush:true)
         try await waitForAck()
+    }
+
+    private func publishSpeech(flush: Bool) {
+        guard localWhisper else { return }
+        if let row = micLevel.packet(channel:"yo",flush:flush) { emit(row) }
+        if let row = appLevel.packet(channel:"cliente",flush:flush) { emit(row) }
     }
 
     private func collectAudio() throws {
@@ -165,7 +191,24 @@ final class CaptureRun {
                 guard chunk.start - lower <= CMTime(value: 1, timescale: 20) else {
                     throw SegmentAudio.Failure.discontinuity
                 }
-                try writer.appendAudio(sample)
+                let ms = epoch + Int64(((origin + sample.presentationTimeStamp).seconds - timelineStart.seconds) * 1000)
+                if let mixer {
+                    let mixed = try mixer.mix(sample, origin:origin) { mic, app in
+                        self.micLevel.add(mic,at:ms,transcribe:self.localWhisper)
+                        self.appLevel.add(app,at:ms,transcribe:self.localWhisper)
+                    }
+                    try writer.appendAudio(mixed)
+                } else {
+                    micLevel.add(try SystemAudio.samples(sample),at:ms,transcribe:localWhisper)
+                    try writer.appendAudio(sample)
+                }
+                if ms >= reportAt {
+                    reportAt = ms + 250
+                    var levels: [String:Any] = ["event":"levels","mic":micLevel.reading(),"usage":usage.read()]
+                    if mixer != nil { levels["app"] = appLevel.reading() }
+                    emit(levels)
+                }
+                publishSpeech(flush:false)
                 audioCursor = min(chunk.end, end)
             }
             if chunk.end > end { break }
@@ -173,15 +216,15 @@ final class CaptureRun {
         }
     }
 
-    private func finish(_ writer: SegmentEncoder, file: String, startMS: Int64, endMS: Int64) throws {
+    private func finish(_ writer: SegmentEncoder, file: String, startMS: Int64, endMS: Int64, originEpoch: Int64) throws {
         pending = PendingSegment(file: file, deadline: now + CMTime(value: 2, timescale: 1))
-        try writer.finish { result in
+        try writer.finish { [weak self] result in
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.pending?.file == file else { return }
                 switch result {
                 case .success:
                     self.pending?.announced = true
-                    self.emit(["event": "segment_ready", "file": file, "start_ms": startMS, "end_ms": endMS])
+                    self.emit(["event": "segment_ready", "file": file, "start_ms": startMS, "end_ms": endMS, "origin_epoch_ms": originEpoch])
                 case .failure(let error):
                     self.failure = error
                 }

@@ -39,6 +39,17 @@ test('puente crea ficha, vincula y guarda intervención validada', () => {
     assert.equal(run({action:'save',callId:'call',evidence:'s1',text:'Confirmado'}).status,1);
     assert.equal(run({action:'prepare',callId:'call',clientId}).status,0);
     assert.equal(run({action:'save',callId:'call',evidence:'s1',text:'Confirmado'}).status,0);
+    const linked = JSON.parse(run({action:'linked',callId:'call'}).stdout);
+    const workspace = () => JSON.parse(run({action:'workspace'}).stdout)[0];
+    assert.deepEqual(workspace().sessions,['call']);
+    const [fact] = workspace().facts;
+    assert.equal(fact.text,'Confirmado');
+    assert.equal(run({action:'exclude',callId:'call',id:fact.id}).status,0);
+    assert.deepEqual(workspace().facts,[]);
+    assert.equal(run({action:'include',callId:'call',id:fact.id}).status,0);
+    assert.equal(linked.client.name,'Ana');
+    assert.deepEqual(linked.facts.map(f=>f.text),['Confirmado']);
+    assert.equal(JSON.parse(run({action:'linked',callId:'missing'}).stdout),null);
     const memory = new ClientMemory(db);
     assert.equal(memory.context(clientId,'2026-12-15')[0].text,'Confirmado'); memory.close();
   } finally { rmSync(dir,{recursive:true,force:true}); }
@@ -85,4 +96,33 @@ test('marcador persiste por reunión sin asignar tiempos', () => {
     assert.deepEqual(JSON.parse(run({action:'bookmarkGet',callId:'a'}).stdout), {segment_id:'sin-tiempo'});
     assert.equal(JSON.parse(run({action:'bookmarkGet',callId:'b'}).stdout),null);
   } finally { rmSync(dir,{recursive:true,force:true}); }
+});
+
+test('inicio y restauración pueden abrir la misma base nueva en paralelo', async t => {
+  const {execFile} = await import('node:child_process');
+  const root = mkdtempSync(join(tmpdir(),'echo-concurrent-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const db = join(root,'first.sqlite');
+  const cli = fileURLToPath(new URL('./client_memory_cli.mjs',import.meta.url));
+  const open = action => new Promise((resolve,reject)=>{
+    const child=execFile(process.execPath,[cli],(err,out)=>err?reject(err):resolve(out));
+    child.stdin.end(JSON.stringify({action,db,callId:'synthetic'}));
+  });
+  const rows=await Promise.all(['workspace','linked','clients','workspace'].map(open));
+  assert.deepEqual(rows,['[]','null','[]','[]']);
+});
+
+test('Nuevo cliente crea y vincula por identificador sin reemplazar una ficha existente',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'client-ui-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const run=payload=>spawnSync(process.execPath,[fileURLToPath(new URL('./client_memory_cli.mjs',import.meta.url))],{input:JSON.stringify({db:join(dir,'memory.db'),...payload}),encoding:'utf8'});
+  const add={action:'newClient',name:'  Diseño Ñuble  '};
+  const first=JSON.parse(run(add).stdout);
+  const second=JSON.parse(run({...add,callId:'session'}).stdout);
+  assert.equal(first.name,'Diseño Ñuble');
+  assert.notEqual(first.id,second.id);
+  assert.equal(run({...add,callId:'session'}).status,1);
+  assert.equal(run({...add,name:' '}).status,1);
+  assert.equal(JSON.parse(run({action:'linked',callId:'session'}).stdout).client.id,second.id);
+  assert.equal(JSON.parse(run({action:'clients'}).stdout).length,2);
 });

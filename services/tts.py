@@ -42,7 +42,13 @@ def synthesize():
     if not text:
         return {"error": "No text provided"}, 400
 
-    chunks = [audio for _, _, audio in pipeline(text, voice=VOICE, speed=SPEED)]
+    voice = data.get("voice", VOICE)
+    speed = data.get("speed", SPEED)
+    if voice not in (VOICE, "em_alex", "ef_dora", "em_santa"):
+        return {"error": "Invalid voice"}, 400
+    if type(speed) not in (int, float) or not 0.5 <= speed <= 2:
+        return {"error": "Invalid speed"}, 400
+    chunks = [audio for _, _, audio in pipeline(text, voice=voice, speed=speed)]
     full_audio = np.concatenate(chunks)
 
     buf = io.BytesIO()

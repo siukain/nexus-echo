@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import Darwin
 import Foundation
@@ -11,6 +12,8 @@ final class CaptureHelper {
         let version: Int
         let command: String
         let file: String?
+        let systemAudio: Bool?
+        let localWhisper: Bool?
     }
 
     private enum State {
@@ -27,6 +30,51 @@ final class CaptureHelper {
     static func main() {
         _ = signal(SIGPIPE, SIG_IGN)
         let arguments = CommandLine.arguments
+        if arguments == [arguments[0], "--input-level"] {
+            // Only a level measurement leaves the process. Never start a recording or transcription.
+            DispatchQueue.global().asyncAfter(deadline: .now() + 30) { Darwin.exit(EXIT_FAILURE) }
+            MicrophoneSource.requestPermission { granted in
+                guard granted else { Darwin.exit(EXIT_FAILURE) }
+                DispatchQueue.global(qos: .userInitiated).async {
+                    var meter = ChannelMeter()
+                    let source = MicrophoneSource { sample, _ in
+                        if let values = try? SystemAudio.samples(sample) {
+                            meter.add(values, at: 0, transcribe: false)
+                        }
+                    }
+                    do { try source.start() } catch { Darwin.exit(EXIT_FAILURE) }
+                    Thread.sleep(forTimeInterval: 3)
+                    source.stop() // Drains the serial sample queue before reading the meter.
+                    let result = meter.reading()
+                    guard (result["totalMs"] ?? 0) > 0 else { Darwin.exit(EXIT_FAILURE) }
+                    DispatchQueue.main.async {
+                        emit(["peak": result["peak"] ?? 0])
+                        Darwin.exit(EXIT_SUCCESS)
+                    }
+                }
+            }
+            dispatchMain()
+        }
+        if arguments == [arguments[0], "--calendar"] {
+            let data = FileHandle.standardInput.readDataToEndOfFile()
+            guard let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  request["action"] as? String == "list" || request["id"] is String else {
+                emit(["error": "invalid"])
+                return
+            }
+            CalendarReader.run(request) { result in
+                DispatchQueue.main.async {
+                    emit(result)
+                    Darwin.exit(EXIT_SUCCESS)
+                }
+            }
+            dispatchMain()
+        }
+        if arguments == [arguments[0], "--permissions"] {
+            emit(["mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+                  "screen": CGPreflightScreenCaptureAccess()])
+            return
+        }
         guard arguments.count == 2, arguments[1].hasPrefix("/") else {
             fail("Se requiere la ruta absoluta del directorio de grabación")
         }
@@ -75,7 +123,7 @@ final class CaptureHelper {
                 }
             }
         case ("start", .selected(let filter)):
-            let capture = CaptureRun(directory: directory, emit: Self.emit)
+            let capture = CaptureRun(directory: directory, systemAudio: request.systemAudio == true, localWhisper: request.localWhisper == true, emit: Self.emit)
             state = .capturing(capture)
             Task {
                 do {

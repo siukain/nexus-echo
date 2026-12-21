@@ -8,13 +8,14 @@ impl Server {
         let mut cmd = Command::new(executable);
         #[cfg(windows)] { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
         cmd.env_clear();
+        crate::desktop_environment(&mut cmd,root);
         // These operating-system variables are needed by Windows, not provider credentials.
         for key in ["SystemRoot", "WINDIR", "TEMP", "TMP"] {
             if let Some(value) = std::env::var_os(key) { cmd.env(key, value); }
         }
         let shared_root=if crate::package_dir().is_some() || std::env::var_os("GPUI_EVAL_PROFILE").is_some() {root.to_path_buf()} else {Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")};
         // GPUI owns the notification worker so its pause control can stop it.
-        cmd.env("NEXUS_ECHO_EXTERNAL_NOTICES", "1").env("COPILOT_ROOT", root).env("COPILOT_DATA_DIR", root.join("data"))
+        cmd.env("NEXUS_EXPLICIT_AI","1").env("NEXUS_ECHO_EXTERNAL_NOTICES", "1").env("COPILOT_ROOT", root).env("COPILOT_DATA_DIR", root.join("data"))
             .env("COPILOT_SHARED_ROOT", &shared_root)
             .env("COPILOT_CREDENTIAL_PATH", shared_root.join(".env.credentials"))
             .env("COPILOT_ANNOUNCE_PORT", "1").env("COPILOT_SHUTDOWN_STDIN", "1")

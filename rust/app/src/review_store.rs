@@ -435,6 +435,43 @@ impl ReviewStore {
         ids.sort();
         Ok(ids)
     }
+    // Read-only overview. Transcripts never leave the store on an empty query.
+    pub fn workspace(&self, query: &str) -> Result<Value, String> {
+        let query = normalized(query);
+        let mut rows = Vec::new();
+        for id in self.ids()? {
+            let s = self.load(&id)?;
+            let report = array(&s["reviews"])?.iter().rev().find(|r| {
+                r["status"] == "completed" && r["report"].is_object()
+                    && r["agendaVersion"] == s["agendaVersion"]
+                    && r["transcriptVersion"] == s["transcriptVersion"]
+            }).map(|r| &r["report"]).unwrap_or(&Value::Null);
+            let timestamp = s["workflow"]["startedAt"].as_f64()
+                .filter(|ms| *ms > 1_000_000_000_000.)
+                .and_then(|ms| chrono::DateTime::from_timestamp_millis(ms as i64));
+            let updated = || fs::metadata(self.inner.reviews.join(format!("{id}.json")))
+                .ok()?.modified().ok().map(chrono::DateTime::<Utc>::from);
+            let date = timestamp.or_else(updated).map(|t| t.with_timezone(&chrono::Local)
+                .format("%Y-%m-%d %H:%M").to_string());
+            let segments = array(&s["segments"])?;
+            let mut matches = Vec::new();
+            if !query.is_empty() {
+                for segment in segments {
+                    let line = segment["text"].as_str().unwrap_or("");
+                    if normalized(line).contains(&query) {
+                        matches.push(json!({"speaker":segment["speaker"],"text":line}));
+                    }
+                }
+            }
+            rows.push(json!({"id":id, "date":date, "updated":timestamp.is_none(),
+                "client":s["agenda"]["client"], "summary":report["summary"],
+                "commitments":report["commitments"], "matches":matches,
+                "segments":segments.len()}));
+        }
+        rows.sort_by(|a,b| b["date"].as_str().cmp(&a["date"].as_str()));
+        Ok(json!(rows))
+    }
+
     pub fn history(&self) -> Result<Value, String> {
         let mut list = Vec::new();
         for id in self.ids()? {
@@ -574,6 +611,20 @@ impl ReviewStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_search_only_returns_matching_turns() {
+        let root = tempfile::tempdir().unwrap();
+        let store = ReviewStore::new(root.path().join("data"), root.path().join("Pautas")).unwrap();
+        let id = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
+        store.append(id, &json!({"text":"Revisión técnica", "speaker":"Ana", "ts":10})).unwrap();
+        store.append(id, &json!({"text":"Otra", "speaker":"Beto", "ts":11})).unwrap();
+        let home = store.workspace("").unwrap();
+        assert_eq!(home[0]["matches"], json!([]));
+        assert!(home[0]["date"].is_string());
+        let result = store.workspace("TECNICA").unwrap();
+        assert_eq!(result[0]["matches"], json!([{"text":"Revisión técnica","speaker":"Ana"}]));
+    }
 
     #[test]
     fn manual_lock_survives_reload_legacy_update_and_reactivation() {

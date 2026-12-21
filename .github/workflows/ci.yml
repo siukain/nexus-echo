@@ -3,6 +3,20 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  pilot-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: brew list ffmpeg >/dev/null 2>&1 || brew install ffmpeg
+      - run: npm run doctor:desktop
+      - run: npm run build:mac
+      - run: npm run test:mac
   pilot-windows:
     runs-on: windows-latest
     steps:

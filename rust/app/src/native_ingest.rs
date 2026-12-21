@@ -114,7 +114,7 @@ pub async fn route(State(server): State<Server>, req: Request) -> Response {
         server,
         req,
         settings::active_openai_key,
-        Session::connect_openai,
+        |key,session| async move { Session::connect_openai(&key,session).await },
     )
     .await
 }
@@ -122,11 +122,11 @@ pub async fn route(State(server): State<Server>, req: Request) -> Response {
 async fn route_with_provider<F, Fut>(
     server: Server,
     req: Request,
-    api_key: impl FnOnce() -> Option<&'static str>,
+    api_key: impl FnOnce() -> Option<String>,
     connect: F,
 ) -> Response
 where
-    F: FnOnce(&'static str, Value) -> Fut,
+    F: FnOnce(String, Value) -> Fut,
     Fut: Future<Output = Result<Session, String>>,
 {
     if !crate::local_peer(&req)

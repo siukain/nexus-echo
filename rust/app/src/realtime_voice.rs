@@ -21,6 +21,7 @@ pub fn config(root:&Path)->Result<VoiceConfig,String> {
 }
 pub fn language_name(language:&str)->&'static str {match language {"en"=>"English","pt"=>"Português","fr"=>"Français","de"=>"Deutsch",_=>"Español"}}
 pub fn api_key(root:&Path)->Option<String> {
+    if crate::vault::profile().is_some(){return crate::vault::key("openai")}
     std::fs::read(root.join(".env.credentials")).ok().and_then(|v|serde_json::from_slice::<Value>(&v).ok()).and_then(|v|v["openai"].as_str().map(str::to_owned)).filter(|s|!s.is_empty())
         .or_else(||std::env::var("OPENAI_API_KEY").ok().filter(|s|!s.is_empty()))
         .or_else(||dotenvy::from_path_iter(root.join(".env")).ok()?.filter_map(Result::ok).filter(|(k,_)|k=="OPENAI_API_KEY").map(|(_,v)|v).last())

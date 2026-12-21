@@ -3,6 +3,24 @@ import {copyFileSync, mkdirSync} from 'node:fs';
 import {resolve, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+if (process.argv.includes('--windows') && process.platform !== 'win32') {
+  throw Error('build:windows requiere Windows x64.');
+}
+if (process.platform === 'darwin') {
+  const {app} = await import('./build-mac.mjs');
+  if (!process.argv.includes('--build-only')) {
+    // Launch Services associates the Dock tile with the signed bundle. Keep
+    // direct execution for test profiles that depend on the caller's environment.
+    if (process.env.GPUI_EVAL_PROFILE || process.env.GPUI_EVAL_PORT) {
+      execFileSync(resolve(app, 'Contents/MacOS/nexus-echo'), {stdio: 'inherit'});
+    } else {
+      execFileSync('/usr/bin/open', ['-n', '-W', app], {stdio: 'inherit'});
+    }
+  }
+  process.exit(0);
+}
+if (process.platform !== 'win32') throw Error('Usa npm run dev:web en esta plataforma.');
+
 const root = fileURLToPath(new URL('../', import.meta.url));
 const ui = resolve(root, 'tmp/nexus-echo');
 const server = resolve(root, 'rust/app');

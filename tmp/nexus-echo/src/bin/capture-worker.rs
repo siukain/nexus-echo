@@ -111,6 +111,7 @@ fn protocol_run(#[cfg(any(target_os = "macos", test))] native_helper: Option<(st
             let result = recording.capture.poll(|event| {
                 use macos_bridge::Event;
                 let mut value = match event {
+                    Event::Telemetry(value) => value,
                     Event::Selected => json!({"event":"selected"}),
                     Event::Recording => json!({"event":"recording"}),
                     Event::Committed {index, start_ms, end_ms} => json!({"event":"fragment_committed","fragment_sequence":index,"start_ms":start_ms,"end_ms":end_ms}),
@@ -219,7 +220,7 @@ fn protocol_run(#[cfg(any(target_os = "macos", test))] native_helper: Option<(st
                             emit(&mut stdout, &mut sequence, response)?;
                             continue;
                         };
-                        if let Err(error) = recording.capture.start() {
+                        if let Err(error) = recording.capture.start(input["system_audio"] == true,input["local_whisper"]==true) {
                             native = None;
                             response["event"] = json!("error");
                             response["message"] = json!(error.to_string());
@@ -344,7 +345,7 @@ fn protocol_run(#[cfg(any(target_os = "macos", test))] native_helper: Option<(st
     Ok(())
 }
 fn recovery_json(r: recording::Recovery) -> Value { json!({"prefix":r.prefix,"cut":r.cut,"orphans":r.orphans,"incomplete":r.incomplete,"gaps":r.gaps}) }
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn experimental_cpu_static(input:&Value)->bool { input["experimental_cpu_static"].as_bool()==Some(true) }
 
 
@@ -359,7 +360,7 @@ fn experimental_cpu_static(input:&Value)->bool { input["experimental_cpu_static"
 
 
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn selection_empty_message(stopped: bool) -> &'static str {
     if stopped { "Selección detenida por solicitud" } else { "Windows no devolvió una selección. Puedes intentarlo de nuevo." }
 }
@@ -430,7 +431,7 @@ mod protocol_export_tests {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, target_os = "macos")))]
 #[path = "../capture/macos_bridge_fixture.rs"]
 mod macos_bridge_fixture;
 

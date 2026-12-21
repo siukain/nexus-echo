@@ -23,3 +23,4 @@ pub mod transport_policy;
 #[allow(dead_code)]
 #[path = "../../copilot-store-data-rs/src/utf16.rs"]
 mod utf16;
+pub mod vault;

@@ -12,6 +12,7 @@ const files = {
   'server-bin/pilot.exe':'rust/app/target/release/pilot.exe',
   'codex-notices.exe':'rust/app/target/release/codex-notices.exe',
   'review-player.ps1':'tmp/nexus-echo/review-player.ps1',
+  'src/integrations.mjs':'tmp/nexus-echo/src/integrations.mjs',
   'client_memory.mjs':'tmp/nexus-echo/client_memory.mjs',
   'client_memory_cli.mjs':'tmp/nexus-echo/client_memory_cli.mjs',
   'THIRD_PARTY_NOTICES.md':'THIRD_PARTY_NOTICES.md',
@@ -35,7 +36,7 @@ const manifest=JSON.parse(readFileSync(join(dest,'bundle.json'),'utf8'));
 const approved=new Set([...Object.keys(files),'bundle.json']);
 for (const entry of readdirSync(dest,{recursive:true,withFileTypes:true})) {
   const file=relative(dest,join(entry.parentPath,entry.name)).replaceAll('\\','/');
-  if(entry.isDirectory() && file==='server-bin') continue;
+  if(entry.isDirectory() && ['server-bin','src'].includes(file)) continue;
   if(!entry.isFile() || !approved.delete(file)) throw Error('Recurso inesperado: '+file);
   if(file!=='bundle.json' && digest(join(dest,file))!==manifest.sha256[file]) throw Error('Hash incorrecto: '+file);
 }

@@ -107,6 +107,9 @@ pub(super) fn unique_objectives(v: &Value) -> Result<(), String> {
 fn segment(v: &Value) -> Result<Value, String> {
     let mut out = json!({"id":string(&v["id"])?,"speaker":string(&v["speaker"])?,
         "text":bounded(&v["text"],1,usize::MAX)?,"origin":string(&v["origin"])?});
+    if let Some(ms)=v["speechMs"].as_u64().filter(|ms|*ms<=15000) {
+        out["speechMs"]=json!(ms);
+    }
     if let Some(ts) = v.get("ts") {
         number(ts)?;
         out["ts"] = ts.clone();

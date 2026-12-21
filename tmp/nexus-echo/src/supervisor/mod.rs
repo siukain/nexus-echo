@@ -67,6 +67,7 @@ pub struct NoticeWorker { child: Child, #[cfg(windows)] _job: job::Job }
 impl NoticeWorker {
     pub fn launch(executable:&std::path::Path, queue:&std::path::Path)->Result<Self,String> {
         let mut command=Command::new(executable);
+        crate::desktop_environment(&mut command,&crate::pilot_profile());
         command.arg("watch").arg(queue).arg("--new-only").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         #[cfg(windows)] {use std::os::windows::process::CommandExt;command.creation_flags(0x08000000);}
         let mut child=command.spawn().map_err(|e|format!("No se pudo iniciar avisos: {e}"))?;
@@ -100,6 +101,37 @@ pub enum CapturePhase {
     Selected,
 }
 
+// Keep speech inference off the capture/ack path. A full queue is reported as
+// missing coverage, never allowed to hold up a recording.
+fn local_speech(port:u16,call:String,tx:mpsc::SyncSender<CaptureUpdate>)->mpsc::SyncSender<Value>{
+    let (send,recv)=mpsc::sync_channel::<Value>(4);
+    thread::spawn(move||{
+        let mut gaps=0;
+        for mut row in recv {
+            let id=format!("native:mac-{}-{}-{}",row["recording_id"].as_str().unwrap_or(""),row["speaker"].as_str().unwrap_or(""),row["chunkStartMs"]);
+            row["callId"]=json!(call);
+            row["id"]=json!(id);
+            row["localCapture"]=json!(true);
+            let mut ok=false;
+            for _ in 0..2 {
+                if crate::request(port,"POST","/transcribe-chunk",Some(row.clone())).is_ok(){ok=true;break;}
+            }
+            if !ok {
+                gaps+=1;
+                let start=row["chunkStartMs"].as_u64().unwrap_or(0);
+                let _=crate::request(port,"POST","/capture-gap",Some(json!({
+                    "callId":call,"id":id,"channel":row["speaker"],"startMs":start,
+                    "endMs":start.saturating_add(row["durationMs"].as_u64().unwrap_or(0)),
+                    "reason":"Whisper local no confirmó el bloque"
+                })));
+            }
+            let message=if gaps==0 { "Whisper local · conectado".into() } else { format!("Whisper local · {gaps} bloques sin confirmar. Revisa el servicio local.") };
+            if tx.send(CaptureUpdate::LocalSpeech(call.clone(),message)).is_err(){break;}
+        }
+    });
+    send
+}
+
 pub struct RecordingFiles {
     pub id: String,
     pub partial: bool,
@@ -112,6 +144,9 @@ pub enum CaptureUpdate {
     Microphones(Vec<Value>),
     Latest(Option<RecordingFiles>),
     Transcription(Value),
+    Levels(Value),
+    Interrupted(String,String),
+    LocalSpeech(String,String),
 }
 
 struct TranscriptionChild {
@@ -211,6 +246,7 @@ impl CaptureClient {
             let mut worker: Option<Supervisor> = None;
             let mut order=order::EventOrder::default();
             let mut transcription: Option<TranscriptionChild> = None;
+            let mut speech=None;
             let mut serial = 0u64;
             let mut active = false;
             let mut pending = false;
@@ -342,6 +378,12 @@ impl CaptureClient {
                         let destination = recording.with_extension("mp4");
                         let recording_id = recording.file_name().unwrap_or_default().to_string_lossy();
                         let mut message = json!({"version":1,"command":command,"request_id":format!("ui-{serial}"),"recording_id":recording_id,"directory":recording,"destination":destination});
+                        if command == "start_native" {
+                            message["system_audio"] = json!(payload["system_audio"] == true);
+                            speech=payload["call"].as_str().filter(|s| !s.is_empty()).zip(payload["port"].as_u64().and_then(|v|u16::try_from(v).ok()).filter(|p|*p>0))
+                                .map(|(call,port)|local_speech(port,call.to_owned(),tx.clone()));
+                            message["local_whisper"]=json!(speech.is_some());
+                        }
                         if command == "start" && payload["window"].is_object() { message["window"] = payload["window"].clone(); message["legacy_encoder"] = payload["legacy_encoder"].clone(); if payload["microphone_id"].is_string() {message["microphone_id"]=payload["microphone_id"].clone();} if payload["experimental_openscreen"] == true { message["experimental_openscreen"] = json!(true); } }
                         if command == "resume" { if let Some(saved)=&resume_payload { message["window"]=saved["window"].clone(); message["microphone_id"]=saved["microphone_id"].clone(); message["legacy_encoder"]=saved["legacy_encoder"].clone(); } }
                         if let Err(e) = worker.as_mut().unwrap().send(message) {
@@ -397,6 +439,13 @@ impl CaptureClient {
                             "source_confirmed" => { if let Some(saved)=resume_payload.as_mut() { saved["microphone_id"]=event["microphone_id"].clone(); } continue; }
                             "recording" => { selecting = false; active = true; resuming=false; if stopping { continue; } CaptureUpdate::Phase(CapturePhase::Recording, "Grabación confirmada".into()) }
                             "discontinuity" => CaptureUpdate::Status(format!("Discontinuidad de audio: dispositivo {}", event["device_index"])),
+                            "levels" if active && !stopping => {let _=tx.try_send(CaptureUpdate::Levels(event)); continue;}
+                            "local_pcm" if active => {
+                                if let Some(queue)=&speech {
+                                    if queue.try_send(event).is_err(){let _=tx.send(CaptureUpdate::Status("Whisper saturado · transcripción incompleta".into()));}
+                                }
+                                continue;
+                            }
                             "fragment_committed" => continue,
                             "stopped" if pausing => { active=false; capture_paused=true; continue; }
                             "stopped" => { active = false; stopped = true; CaptureUpdate::Phase(CapturePhase::Idle, "Grabación detenida".into()) }
@@ -406,6 +455,11 @@ impl CaptureClient {
                             "export_cancelled" => CaptureUpdate::Phase(CapturePhase::Idle, "Exportación cancelada".into()),
                             "cancel_requested" => continue,
                             "cancel_ignored" => continue,
+                            "error" | "disconnected" if cfg!(target_os="macos") && active && selected.as_ref().is_some_and(|p|p.join("manifest.json").is_file()) => {
+                                active=false;
+                                let id=selected.as_ref().unwrap().file_name().unwrap().to_string_lossy().into_owned();
+                                CaptureUpdate::Interrupted(id,event["message"].as_str().unwrap_or("Captura interrumpida").into())
+                            }
                             "error" | "disconnected" => { active = false; pausing=false; capture_paused=false;
                                 if resuming { resuming=false; paused=true; CaptureUpdate::Phase(CapturePhase::Paused, format!("No se pudo reanudar: {}. El prefijo confirmado está conservado.",event["message"].as_str().unwrap_or("error desconocido"))) }
                                 else { paused=false; CaptureUpdate::Phase(CapturePhase::Idle, format!("Captura: {}", event["message"].as_str().unwrap_or("error desconocido"))) }
@@ -416,9 +470,10 @@ impl CaptureClient {
                             report_latest(&tx, &directory);
                         }
                         let _ = tx.send(update);
+                        if finished && !active { break; }
                     }
                 }
-                if finished && !active { worker = None; }
+                if finished && !active { worker = None; speech=None; }
             }
         });
         Self { commands, events }
@@ -436,7 +491,9 @@ impl CaptureClient {
     #[cfg(target_os = "macos")]
     pub fn select_native_window(&self) -> Result<(), String> { self.send("select_native") }
     #[cfg(target_os = "macos")]
-    pub fn start_native_window(&self) -> Result<(), String> { self.send("start_native") }
+    pub fn start_native_window(&self, system_audio: bool, call:Option<&str>,port:u16) -> Result<(), String> {
+        self.send(&json!({"command":"start_native", "system_audio":system_audio,"call":call,"port":port}).to_string())
+    }
 }
 
 fn valid_window(window: &Value) -> bool {

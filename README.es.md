@@ -4,6 +4,10 @@
 
 Asistente de reuniones que permite preparar una pauta, consultar la conversación mientras ocurre y volver a la evidencia antes de registrar un acuerdo. El proyecto principal es un **piloto de escritorio para Windows x64 escrito en Rust con GPUI 0.3.0**. Incluye también la implementación web anterior para quienes quieran ejecutarla o estudiar sus integraciones.
 
+**Copiloto en la barra** · En macOS, busca la onda en la barra de menús. En Windows, búscala en la bandeja del sistema junto al reloj. Haz clic para mostrar u ocultar el copiloto, incluso si está fijado. El clic derecho muestra las acciones rápidas. Puedes fijar el panel para mantenerlo visible. Al cerrar la ventana principal, la app sigue disponible por defecto. Para terminar, elige **Salir de Nexus Echo** en el menú del icono una vez detenida la captura.
+
+En **Configuración → General** puedes ajustar el funcionamiento en segundo plano, los avisos de reuniones ya cargadas y el inicio de sesión del equipo. El inicio automático y el atajo global (⌘ ⇧ Espacio en Mac o Ctrl + Mayús + Espacio en Windows) vienen desactivados. Ocultar el contenido del panel conserva la captura en curso. Para finalizarla, usa **Detener captura**.
+
 **Idioma de interfaz** · Elige **EN** o **ES** en la ventana principal. La app cambia de idioma al instante y guarda la preferencia en el perfil. Los perfiles nuevos comienzan en español. La selección no traduce transcripciones, fichas ni respuestas de proveedores, y conserva los ajustes de voz y transcripción. La versión web anterior es independiente.
 
 [Inicio rápido](#inicio-rápido-en-windows) · [Arquitectura](#arquitectura) · [Privacidad](#privacidad-y-credenciales) · [Pruebas](#pruebas-y-validación) · [Versión web](#versión-web)
@@ -16,6 +20,21 @@ Asistente de reuniones que permite preparar una pauta, consultar la conversació
 4. **Revisar.** Busca una frase, vuelve al instante asociado y contrasta las propuestas con la grabación. Valida la intervención antes de guardarla en la ficha. Una sugerencia automática por sí sola no confirma un compromiso del cliente.
 
 Por ejemplo, si alguien dice «Necesitamos entregar antes de enero», puedes dejar el plazo como parcial, preguntar por una fecha concreta y revisar la respuesta antes de exportar los acuerdos. Para experimentar utiliza información ficticia como la [pauta de ejemplo](examples/pauta-demo.json).
+
+## Inicio rápido en macOS
+
+La versión de desarrollo usa GPUI y un proceso Swift para elegir una ventana y grabar el micrófono predeterminado. Requiere macOS 14.2 o posterior, una sesión gráfica, Xcode con el SDK de macOS, Node.js 24, Rust mediante rustup y FFmpeg con FFprobe y FFplay (`brew install ffmpeg`). La primera compilación descarga las dependencias de Cargo.
+
+```sh
+npm run doctor:desktop
+npm run dev:desktop
+```
+
+Para compilar sin abrir la ventana, usa `npm run build:mac`. Genera `artifacts/Nexus Echo.app` con firma ad hoc y rutas locales para Node y Homebrew. Es una compilación de desarrollo para este equipo. Para verificar la firma, el inicio de los procesos, la memoria local, la recuperación de grabaciones sintéticas y el reinicio del servidor, ejecuta `npm run test:mac` después de compilar.
+
+El perfil se guarda en `~/Library/Application Support/Nexus Echo/v2`. Puedes elegir otro directorio con `GPUI_EVAL_PROFILE` antes de abrir la app desde la terminal. La versión web se inicia con `npm run dev:web` y mantiene su propia configuración.
+
+El audio de la aplicación seleccionada es experimental y se activa antes de elegir ventana. Consulta la [guía de calendario, CRM, audio y empaquetado](docs/mac-pilot.md). Para comprobar los permisos, usa una ventana de prueba sin datos personales y confirma la grabación solo cuando estés listo. Consulta la [matriz de validación en Mac](tmp/nexus-echo/MACOS-STATUS.md).
 
 ## Inicio rápido en Windows
 
@@ -75,6 +94,8 @@ Abre **nexus-echo.exe** o **Nexus-Echo-eficiente.cmd** dentro de la carpeta gene
 Aunque su nombre incluye tmp, **tmp/nexus-echo** contiene código fuente necesario. No borres esa carpeta al limpiar las compilaciones. Los comandos de npm descritos en la sección web arrancan el servidor y no sustituyen al lanzador GPUI.
 
 ## Privacidad y credenciales
+
+En la aplicación de escritorio empaquetada, usa [Configuración → Cuentas de IA](docs/cuentas-ia.md) para conectar ChatGPT, OpenRouter, OpenAI API u Ollama.
 
 - Solicita autorización para capturar la reunión y para transmitir información a terceros. Selecciona únicamente la ventana necesaria.
 - El perfil portable predeterminado se guarda en **%LOCALAPPDATA%\NexusEcho\v2**. Utiliza un directorio privado fuera del repositorio para perfiles de prueba, grabaciones, transcripciones y copias de seguridad.

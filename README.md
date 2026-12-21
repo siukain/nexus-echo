@@ -17,6 +17,19 @@ Nexus Echo helps you prepare an agenda, follow a conversation and check the evid
 
 For example, if a participant says “We need this before January,” mark timing as partially covered, ask for a specific date and check the response before exporting agreements. Try the [sample agenda](examples/pauta-demo.json) with fictional data.
 
+## macOS development build
+
+Use a graphical session on macOS 14.2 or newer with Xcode, Node.js 24, Rust via rustup and FFmpeg including FFprobe and FFplay (`brew install ffmpeg`).
+
+```sh
+npm run doctor:desktop
+npm run dev:desktop
+```
+
+Use `npm run build:mac` to build without launching, then `npm run test:mac` to check the ad hoc signature, helper startup, client memory, synthetic recording recovery and server restart. The development bundle at `artifacts/Nexus Echo.app` uses local Node and Homebrew paths. The default profile is `~/Library/Application Support/Nexus Echo/v2`. Override it with `GPUI_EVAL_PROFILE` when launching from the terminal. Use `npm run dev:web` for the separate browser version.
+
+The Swift helper targets one selected window and the default microphone. Audio from the selected app is experimental and off by default. See the [calendar, CRM and packaging guide in Spanish](docs/mac-pilot.md). Use a test window without personal data for [manual checks](tmp/nexus-echo/MACOS-STATUS.md).
+
 ## Windows quick start
 
 Use a graphical Windows session with Git, Node.js 24, Rust via [rustup](https://rust-lang.org/tools/install/), Visual Studio Build Tools with **Desktop development with C++**, Windows SDK and FFmpeg, FFprobe and FFplay on PATH. The project pins Rust 1.100.1. Video review uses Windows PowerShell and WPF. The first build downloads dependencies.

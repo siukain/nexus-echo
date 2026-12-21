@@ -1,3 +1,4 @@
+mod accounts;
 mod audio_health;
 mod application_audio;
 mod native_ingest;
@@ -60,6 +61,7 @@ fn app_root() -> PathBuf {
 
 #[tokio::main]
 async fn main() {
+    if std::env::args().nth(1).as_deref()==Some("--desktop-account"){accounts::run().await;return}
     web::enabled();
     settings::initialize();
     if let Some(log) = std::env::var_os("RUST_ANYTHING_FALLBACK_LOG") {

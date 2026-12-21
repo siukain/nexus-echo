@@ -224,7 +224,7 @@ async fn start_http(calls: Arc<crate::calls::Calls>, provider_url: String) -> Fi
                     let response = route_with_provider(
                         server,
                         req,
-                        || Some(TEST_KEY),
+                        || Some(TEST_KEY.to_owned()),
                         move |key, session| async move {
                             let mut request = url.into_client_request().unwrap();
                             request

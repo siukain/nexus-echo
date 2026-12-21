@@ -163,7 +163,7 @@ async fn completion(
                 "{}/v1",
                 service_url("OLLAMA_BASE_URL", "http://localhost:11434")
             ),
-            "ollama",
+            "ollama".to_string(),
             700,
         )
     } else {

@@ -165,7 +165,15 @@ fn start_request_id() -> Result<String, &'static str> {
     if unsafe { random(bytes.as_mut_ptr(),bytes.len() as u32) }==0 { return Err("No se pudo crear identificador seguro"); }
     Ok(bytes.iter().map(|b|format!("{b:02x}")).collect())
 }
-#[cfg(not(windows))]
+#[cfg(unix)]
+fn start_request_id() -> Result<String, &'static str> {
+    let mut bytes = [0u8; 16];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut source| source.read_exact(&mut bytes))
+        .map_err(|_| "No se pudo crear identificador seguro")?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+#[cfg(not(any(windows, unix)))]
 fn start_request_id() -> Result<String, &'static str> { Err("Identificador seguro no disponible") }
 fn cancel_start(config:&Config,channel:&str,id:&str) -> Result<(), &'static str> {
     match request(config.port,"/native-transcription/cancel-start",&json!({"callId":config.call_id,"channel":channel,"requestId":id}),&AtomicBool::new(false),Duration::from_millis(900)) {
@@ -309,7 +317,7 @@ mod tests {
     #[test]
     fn converts_and_checks_timestamp_and_length() {
         let packet = fixture();
-        let mut config = Config {
+        let config = Config {
             port: 3003,
             call_id: "call".into(),
             token: "secret".into(),
