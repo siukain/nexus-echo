@@ -1,0 +1,337 @@
+{
+  "config": {
+    "logicalCpus": 20,
+    "resume": true,
+    "runs": 3,
+    "seconds": 600,
+    "gpu": [
+      "Meta Virtual Monitor",
+      "SudoMaker Virtual Display Adapter",
+      "NVIDIA GeForce RTX 2070 SUPER"
+    ],
+    "cpu": [
+      "12th Gen Intel(R) Core(TM) i7-12700F"
+    ],
+    "markers": true,
+    "encoder": "pipe",
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "native": false,
+    "fullSeries": true,
+    "idle": 30
+  },
+  "workerSha256": "ec3982cbacbb4ef94a27cf6a4554a098537104b458dc3aaa30441a45d4fdc511",
+  "results": [
+    {
+      "run": 1,
+      "duration": 606.026,
+      "phases": {
+        "startup": {
+          "samples": 62,
+          "peakMs": 1031,
+          "privateMiB": 104,
+          "cpuCorePercent": 8.59,
+          "residentMiB": 163.36,
+          "gpuDedicatedMiB": 27.04,
+          "maxGapMs": 124,
+          "observedWithinBudget": true
+        },
+        "idle": {
+          "samples": 378,
+          "peakMs": 6773,
+          "privateMiB": 79.39,
+          "cpuCorePercent": 2.09,
+          "residentMiB": 123.79,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 140,
+          "observedWithinBudget": true
+        },
+        "static-motion": {
+          "samples": 664,
+          "peakMs": 48035,
+          "privateMiB": 143.75,
+          "cpuCorePercent": 9.24,
+          "residentMiB": 228.07,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 125,
+          "observedWithinBudget": true
+        },
+        "capture": {
+          "samples": 6113,
+          "peakMs": 576826,
+          "privateMiB": 147.75,
+          "cpuCorePercent": 6.98,
+          "residentMiB": 231.8,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 188,
+          "observedWithinBudget": true
+        },
+        "paused": {
+          "samples": 39,
+          "peakMs": 702922,
+          "privateMiB": 78.64,
+          "cpuCorePercent": 1.57,
+          "residentMiB": 124.23,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 94,
+          "observedWithinBudget": true
+        },
+        "resumed": {
+          "samples": 188,
+          "peakMs": 719630,
+          "privateMiB": 139.95,
+          "cpuCorePercent": 13.75,
+          "residentMiB": 226.59,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 124,
+          "observedWithinBudget": true
+        },
+        "recover": {
+          "samples": 126,
+          "peakMs": 733672,
+          "privateMiB": 101.7,
+          "cpuCorePercent": 17.2,
+          "residentMiB": 164.79,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 125,
+          "observedWithinBudget": true
+        },
+        "export": {
+          "samples": 155,
+          "peakMs": 748513,
+          "privateMiB": 111.11,
+          "cpuCorePercent": 36.02,
+          "residentMiB": 173.36,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 125,
+          "observedWithinBudget": true
+        },
+        "post": {
+          "samples": 38,
+          "peakMs": 751724,
+          "privateMiB": 78.61,
+          "cpuCorePercent": 2.11,
+          "residentMiB": 124.2,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 110,
+          "observedWithinBudget": true
+        }
+      },
+      "sync": {
+        "flashes": 304,
+        "tones": 304,
+        "compared": 302,
+        "firstMs": 20,
+        "lastMs": 60,
+        "maxAbsMs": 87
+      }
+    },
+    {
+      "run": 2,
+      "duration": 606.026,
+      "phases": {
+        "startup": {
+          "samples": 62,
+          "peakMs": 354,
+          "privateMiB": 102.97,
+          "cpuCorePercent": 9.39,
+          "residentMiB": 148.25,
+          "gpuDedicatedMiB": 27.04,
+          "maxGapMs": 125,
+          "observedWithinBudget": true
+        },
+        "idle": {
+          "samples": 375,
+          "peakMs": 6373,
+          "privateMiB": 79.55,
+          "cpuCorePercent": 1.4,
+          "residentMiB": 97.98,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 123,
+          "observedWithinBudget": true
+        },
+        "static-motion": {
+          "samples": 650,
+          "peakMs": 89713,
+          "privateMiB": 146.96,
+          "cpuCorePercent": 9.59,
+          "residentMiB": 204.11,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 155,
+          "observedWithinBudget": true
+        },
+        "capture": {
+          "samples": 5664,
+          "peakMs": 616449,
+          "privateMiB": 146.79,
+          "cpuCorePercent": 7.77,
+          "residentMiB": 205.32,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 1618,
+          "observedWithinBudget": true
+        },
+        "paused": {
+          "samples": 37,
+          "peakMs": 702311,
+          "privateMiB": 78.34,
+          "cpuCorePercent": 3.14,
+          "residentMiB": 97.88,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 110,
+          "observedWithinBudget": true
+        },
+        "resumed": {
+          "samples": 199,
+          "peakMs": 720526,
+          "privateMiB": 139.68,
+          "cpuCorePercent": 14.07,
+          "residentMiB": 200.68,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 126,
+          "observedWithinBudget": true
+        },
+        "recover": {
+          "samples": 139,
+          "peakMs": 733815,
+          "privateMiB": 101.39,
+          "cpuCorePercent": 16.98,
+          "residentMiB": 136.91,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 125,
+          "observedWithinBudget": true
+        },
+        "export": {
+          "samples": 159,
+          "peakMs": 751569,
+          "privateMiB": 111.47,
+          "cpuCorePercent": 36.44,
+          "residentMiB": 147.5,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 126,
+          "observedWithinBudget": true
+        },
+        "post": {
+          "samples": 38,
+          "peakMs": 754217,
+          "privateMiB": 78.34,
+          "cpuCorePercent": 0.51,
+          "residentMiB": 97.88,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 110,
+          "observedWithinBudget": true
+        }
+      },
+      "sync": {
+        "flashes": 303,
+        "tones": 304,
+        "compared": 302,
+        "firstMs": 0,
+        "lastMs": 3,
+        "maxAbsMs": 70
+      }
+    },
+    {
+      "run": 3,
+      "duration": 606.026,
+      "phases": {
+        "startup": {
+          "samples": 64,
+          "peakMs": 426,
+          "privateMiB": 103.96,
+          "cpuCorePercent": 8.51,
+          "residentMiB": 151.71,
+          "gpuDedicatedMiB": 27.04,
+          "maxGapMs": 93,
+          "observedWithinBudget": true
+        },
+        "idle": {
+          "samples": 362,
+          "peakMs": 7054,
+          "privateMiB": 79.75,
+          "cpuCorePercent": 2.55,
+          "residentMiB": 97.61,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 124,
+          "observedWithinBudget": true
+        },
+        "static-motion": {
+          "samples": 634,
+          "peakMs": 89703,
+          "privateMiB": 146.26,
+          "cpuCorePercent": 8.62,
+          "residentMiB": 202.33,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 142,
+          "observedWithinBudget": true
+        },
+        "capture": {
+          "samples": 5907,
+          "peakMs": 576543,
+          "privateMiB": 147.35,
+          "cpuCorePercent": 8.35,
+          "residentMiB": 205.89,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 1680,
+          "observedWithinBudget": true
+        },
+        "paused": {
+          "samples": 38,
+          "peakMs": 702565,
+          "privateMiB": 78.58,
+          "cpuCorePercent": 1.6,
+          "residentMiB": 98.33,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 109,
+          "observedWithinBudget": true
+        },
+        "resumed": {
+          "samples": 194,
+          "peakMs": 720302,
+          "privateMiB": 139.85,
+          "cpuCorePercent": 12.37,
+          "residentMiB": 200.88,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 233,
+          "observedWithinBudget": true
+        },
+        "recover": {
+          "samples": 131,
+          "peakMs": 730769,
+          "privateMiB": 101.65,
+          "cpuCorePercent": 18.43,
+          "residentMiB": 138.89,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 140,
+          "observedWithinBudget": true
+        },
+        "export": {
+          "samples": 150,
+          "peakMs": 747645,
+          "privateMiB": 111.23,
+          "cpuCorePercent": 35.67,
+          "residentMiB": 147.54,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 125,
+          "observedWithinBudget": true
+        },
+        "post": {
+          "samples": 39,
+          "peakMs": 751180,
+          "privateMiB": 78.6,
+          "cpuCorePercent": 0,
+          "residentMiB": 98.35,
+          "gpuDedicatedMiB": 26.98,
+          "maxGapMs": 94,
+          "observedWithinBudget": true
+        }
+      },
+      "sync": {
+        "flashes": 303,
+        "tones": 303,
+        "compared": 303,
+        "firstMs": 73,
+        "lastMs": 47,
+        "maxAbsMs": 74
+      }
+    }
+  ]
+}

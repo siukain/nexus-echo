@@ -5,7 +5,7 @@ use super::{audio,CaptureError};
 #[path="pipe_encoder.rs"] mod pipe_encoder;
 #[link(name="kernel32")] unsafe extern "system" {fn QueryPerformanceCounter(value:*mut i64)->i32; fn QueryPerformanceFrequency(value:*mut i64)->i32;}
 pub(super) fn qpc() -> Result<i64,CaptureError> {let(mut count,mut freq)=(0i64,0i64); if unsafe{QueryPerformanceCounter(&mut count)}==0 || unsafe{QueryPerformanceFrequency(&mut freq)}==0 || freq<=0 {return Err("QPC no disponible".into());} Ok(((count as i128*10_000_000)/freq as i128) as i64)}
-struct Latest { pixels:Vec<u8>, timestamp:i64 }
+struct Latest { pixels:Arc<Vec<u8>>, timestamp:i64 }
 struct Source { latest:Arc<Mutex<Option<Latest>>>, source:(u32,u32), output:(u32,u32) }
 
 // Keep encoder dimensions even without rejecting a large source window.
@@ -48,14 +48,17 @@ pub fn run_durable_item(item:windows::Graphics::Capture::GraphicsCaptureItem, di
   }
   fn make(path:std::path::PathBuf, output:(u32,u32))->Result<pipe_encoder::Encoder,String>{
    let backend=std::env::var("MC_EXPERIMENTAL_ENCODER").unwrap_or_default();
-   if matches!(backend.as_str(),"pipe"|"pipe-nvenc"){return Ok(pipe_encoder::Encoder::pipe(path,output,backend=="pipe-nvenc"));}
+   if matches!(backend.as_str(),"pipe"|"pipe-nvenc"){return pipe_encoder::Encoder::pipe(path,output,backend=="pipe-nvenc").map_err(|e|e.to_string());}
    wasapi::initialize_mta().ok().map_err(|e|e.to_string())?;
    let r=VideoEncoder::new(VideoSettingsBuilder::new(output.0,output.1).sub_type(VideoSettingsSubType::H264).frame_rate(15),AudioSettingsBuilder::default().disabled(true),ContainerSettingsBuilder::default(),path).map_err(|e|e.to_string());
    unsafe{wasapi::deinitialize();} r.map(pipe_encoder::Encoder::Media)
   }
   let path=|n:u64|directory.join(format!("video-{n:08}.mp4"));
   let mut encoder=make(path(0),output).map_err(io::Error::other)?;
-  let mut prewarm=Some(thread::spawn({let p=path(1);move||make(p,output)}));
+  // Start FFmpeg only in the last half-second, after the preceding mux.
+  // Media Foundation keeps its original full-segment warm-up.
+  let warm_tick=if matches!(encoder,pipe_encoder::Encoder::Pipe(_)){22}else{0};
+  let mut prewarm:Option<thread::JoinHandle<Result<pipe_encoder::Encoder,String>>>=None;
   let mut closing:Option<thread::JoinHandle<Result<(),String>>>=None;
   let mut first=0; let mut last=0; let mut seq=0u64; let mut tick=0u64; let begin=Instant::now();
   while begin.elapsed()<duration && !stop.load(Ordering::Acquire) {
@@ -68,7 +71,11 @@ pub fn run_durable_item(item:windows::Graphics::Capture::GraphicsCaptureItem, di
     let old=std::mem::replace(&mut encoder,next); let oldpath=path(seq); let (a,b)=(first,last);
     let closed_tx=tx.clone();
     closing=Some(thread::spawn(move||{wasapi::initialize_mta().ok().map_err(|e|e.to_string())?;let r=old.finish().map_err(|e|e.to_string()).and_then(|_|closed_tx.try_send((oldpath,a,b)).map_err(|e|e.to_string()));unsafe{wasapi::deinitialize();}r}));
-    seq+=1;first=0; let p=path(seq+1); prewarm=Some(thread::spawn(move||make(p,output)));
+    seq+=1;first=0;
+   }
+   if tick%30==warm_tick && Duration::from_secs((seq+1)*2)<duration {
+    let p=path(seq+1);
+    prewarm=Some(thread::spawn(move||make(p,output)));
    }
    let target=begin+Duration::from_nanos(tick.saturating_mul(1_000_000_000)/15);
    if Instant::now().saturating_duration_since(target)>Duration::from_millis(150){return Err("Retraso del encoder supera 150 ms".into());}
@@ -85,6 +92,7 @@ pub fn run_durable_item(item:windows::Graphics::Capture::GraphicsCaptureItem, di
  stop.store(true,Ordering::Release);let stopped=control.stop();result?;stopped?;Ok(())
 }
 impl GraphicsCaptureApiHandler for Source {
+ fn use_warp() -> bool { std::env::var("MC_EXPERIMENTAL_ENCODER").as_deref() == Ok("pipe") }
  type Flags=(Arc<Mutex<Option<Latest>>>,(u32,u32),(u32,u32)); type Error=CaptureError;
  fn new(ctx:Context<Self::Flags>)->Result<Self,Self::Error>{let (latest,source,output)=ctx.flags;Ok(Self{latest,source,output})}
  fn on_frame_arrived(&mut self,frame:&mut Frame,_:InternalCaptureControl)->Result<(),Self::Error>{
@@ -93,8 +101,10 @@ impl GraphicsCaptureApiHandler for Source {
   let (sw,sh)=(self.source.0 as usize,self.source.1 as usize); let (ow,oh)=(self.output.0 as usize,self.output.1 as usize);
   let required=sw.checked_mul(sh).and_then(|n|n.checked_mul(4)).ok_or("Tamaño BGRA desbordado")?; if bytes.len()!=required {return Err("Tamaño BGRA inesperado".into());}
   let mut latest=self.latest.lock().map_err(|_|"Copia de fotograma inaccesible")?;
-  let latest=latest.get_or_insert_with(||Latest{pixels:vec![0u8;ow*oh*4],timestamp});
-  for y in 0..oh { let sy=sh-1-y*sh/oh; for x in 0..ow {let sx=x*sw/ow;let from=(sy*sw+sx)*4;let to=(y*ow+x)*4;latest.pixels[to..to+4].copy_from_slice(&bytes[from..from+4]);} }
+  let latest=latest.get_or_insert_with(||Latest{pixels:Arc::new(vec![0u8;ow*oh*4]),timestamp});
+  if Arc::strong_count(&latest.pixels)>1{latest.pixels=Arc::new(vec![0u8;ow*oh*4]);}
+  let pixels=Arc::get_mut(&mut latest.pixels).ok_or("Fotograma ocupado")?;
+  for y in 0..oh { let sy=sh-1-y*sh/oh; for x in 0..ow {let sx=x*sw/ow;let from=(sy*sw+sx)*4;let to=(y*ow+x)*4;pixels[to..to+4].copy_from_slice(&bytes[from..from+4]);} }
   latest.timestamp=timestamp; Ok(())
  }
 }

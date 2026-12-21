@@ -215,6 +215,8 @@ pub struct Context<Flags> {
 
 /// A trait representing a graphics capture handler.
 pub trait GraphicsCaptureApiHandler: Sized {
+    /// Use software D3D11 for handlers that read frames on the CPU.
+    fn use_warp() -> bool { false }
     /// The type of flags used to get the values from the settings.
     type Flags;
 
@@ -412,7 +414,7 @@ pub trait GraphicsCaptureApiHandler: Sized {
                 let thread_id = unsafe { GetCurrentThreadId() };
 
                 // Create direct3d device and context
-                let (d3d_device, d3d_device_context) = create_d3d_device()?;
+                let (d3d_device, d3d_device_context) = d3d11::create_capture_device(Self::use_warp())?;
 
                 // Start capture
                 let result = Arc::new(Mutex::new(None));

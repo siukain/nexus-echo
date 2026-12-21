@@ -80,7 +80,9 @@ fn run_inner(title:&str, selected:Option<windows::Graphics::Capture::GraphicsCap
     };
     let started=Instant::now();
     let stop=Arc::new(AtomicBool::new(false)); let audio_stop=stop.clone();
-    let (atx,arx)=mpsc::sync_channel(64); let (rtx,rrx)=mpsc::sync_channel(1);
+    // Absorb one segment of typical 10 ms packets while the previous PCM file
+    // is flushed. 200 * 480 mono f32 samples = 375 KiB, still bounded.
+    let (atx,arx)=mpsc::sync_channel(200); let (rtx,rrx)=mpsc::sync_channel(1);
     // A reserved random benchmark title always uses the synthetic source.
     let benchmark = selected.is_none() && title.starts_with("MC-Synthetic-");
     let mic=thread::spawn(move || if benchmark { benchmark_audio::run(audio_stop,atx,rtx) }
@@ -126,8 +128,12 @@ fn run_inner(title:&str, selected:Option<windows::Graphics::Capture::GraphicsCap
     // Even when a device fails, submitted segments belong to the finalizer.
     // Drain its bounded result channel before joining: otherwise it can block
     // forever once the channel fills, or a successful commit can go unreported.
-    let failure = capture_error.or_else(|| video_result.err().map(io::Error::other))
-        .or_else(|| mic_result.err().map(io::Error::other));
+    // A disconnected receiver is a symptom. Keep the producer's actual cause.
+    let failure = match capture_error {
+        Some(e) if e.kind() == io::ErrorKind::BrokenPipe => Some(mic_result.err().map(io::Error::other).unwrap_or(e)),
+        other => other.or_else(|| video_result.err().map(io::Error::other))
+            .or_else(|| mic_result.err().map(io::Error::other)),
+    };
     if let Some(error)=failure {
         drop(ftx);
         let drain = drain_finalizer(&frx, &mut completed, submitted, &events);
@@ -207,7 +213,7 @@ fn receive_audio(rx:&mpsc::Receiver<audio::AudioPacket>) -> io::Result<Option<au
     match rx.recv_timeout(Duration::from_millis(50)) {
         Ok(packet) => Ok(Some(packet)),
         Err(mpsc::RecvTimeoutError::Timeout) => Ok(None),
-        Err(mpsc::RecvTimeoutError::Disconnected) => Err(io::Error::other("El micrófono dejó de estar disponible")),
+        Err(mpsc::RecvTimeoutError::Disconnected) => Err(io::Error::new(io::ErrorKind::BrokenPipe,"El micrófono dejó de estar disponible")),
     }
 }
 #[cfg(test)] mod disconnect_tests {

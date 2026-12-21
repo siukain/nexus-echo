@@ -1,6 +1,9 @@
-param([int]$Seconds=30,[int]$Idle=30,[int]$Runs=3,[switch]$Native,[switch]$MotionOnly,[switch]$Resume,[switch]$Nvenc,[switch]$PipeVideo,[switch]$Markers)
+param([int]$Seconds=30,[int]$Idle=30,[int]$Runs=3,[switch]$Native,[switch]$MotionOnly,[switch]$Resume,[switch]$Nvenc,[switch]$PipeVideo,[switch]$Markers,[switch]$FullSeries)
 $ErrorActionPreference='Stop'
 if ($Seconds -lt 3 -or $Seconds -gt 600 -or $Runs -notin 1..3) {throw 'Duración o repeticiones inválidas'}
+if ($FullSeries -and ($Seconds -ne 600 -or $Idle -lt 30 -or !$Markers -or !$Resume -or $MotionOnly)) {
+ throw 'FullSeries requiere 600 s, reposo de 30 s o más, marcadores y reanudación'
+}
 $env:MC_SYNC_MARKERS=if($Markers){"1"}else{"0"}
 $env:MC_EXPERIMENTAL_ENCODER=if($Nvenc -and $PipeVideo){"pipe-nvenc"}elseif($PipeVideo){"pipe"}elseif($Nvenc){"nvenc"}else{"software"}
 $root=(Resolve-Path "$PSScriptRoot/..").Path
@@ -45,6 +48,14 @@ function Start-BenchChild($exe,$arguments) {
  $proc | Add-Member NoteProperty errorTask $proc.StandardError.ReadToEndAsync()
  return $proc
 }
+$mode=if($Native){'--durable-probe'}else{'--durable-cpu-probe'}
+function Start-SyntheticWindow {
+  $script:title='MC-Synthetic-'+[guid]::NewGuid().ToString('N')
+  $static=if($MotionOnly){0}else{[math]::Min(30,[int]($Seconds/2))+2}
+  $script:fixture=Start-BenchChild 'powershell.exe' @('-NoProfile','-STA','-File',"$PSScriptRoot/benchmark-source.ps1",$title,$static)
+  for($i=0;$i -lt 80;$i++){Start-Sleep -Milliseconds 100;$fixture.Refresh();if($fixture.HasExited){throw $fixture.errorTask.Result};if($fixture.MainWindowTitle -eq $title){break}}
+  if($fixture.MainWindowTitle -ne $title){throw 'Ventana de prueba ausente'}
+}
 function Record-Phase($phase,$duration,$child=$null,$until=$null) {
  $end=$clock.Elapsed.TotalSeconds+$duration
  do {
@@ -77,7 +88,7 @@ function Record-Phase($phase,$duration,$child=$null,$until=$null) {
 $bin=Join-Path $work "bin"
 & node "$PSScriptRoot/package-pilot.mjs" $bin
 if($LASTEXITCODE){throw "Fallo al armar el paquete"}
-@{markers=$Markers.IsPresent;seconds=$Seconds;idle=$Idle;runs=$Runs;native=$Native.IsPresent;resume=$Resume.IsPresent;encoder=$env:MC_EXPERIMENTAL_ENCODER;logicalCpus=[Environment]::ProcessorCount;os=[Environment]::OSVersion.VersionString;gpu=@(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name);cpu=@(Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)} | ConvertTo-Json | Set-Content "$work/config.json"
+@{fullSeries=$FullSeries.IsPresent;markers=$Markers.IsPresent;seconds=$Seconds;idle=$Idle;runs=$Runs;native=$Native.IsPresent;resume=$Resume.IsPresent;encoder=$env:MC_EXPERIMENTAL_ENCODER;logicalCpus=[Environment]::ProcessorCount;os=[Environment]::OSVersion.VersionString;gpu=@(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name);cpu=@(Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)} | ConvertTo-Json | Set-Content "$work/config.json"
 $rows=[Collections.Generic.List[object]]::new()
 $gpuRows=[Collections.Generic.List[object]]::new()
 for($n=1;$n -le $Runs;$n++){
@@ -92,12 +103,23 @@ for($n=1;$n -le $Runs;$n++){
   Record-Phase 'startup' 5
   $app.Refresh(); if($app.MainWindowHandle -eq 0){throw 'No hay ventana GPUI visible'}
   Record-Phase 'idle' $Idle
-  $title='MC-Synthetic-'+[guid]::NewGuid().ToString('N')
-  $static=if($MotionOnly){0}else{[math]::Min(30,[int]($Seconds/2))+2}
-  $fixture=Start-BenchChild 'powershell.exe' @('-NoProfile','-STA','-File',"$PSScriptRoot/benchmark-source.ps1",$title,$static)
-  for($i=0;$i -lt 80;$i++){Start-Sleep -Milliseconds 100;$fixture.Refresh();if($fixture.HasExited){throw $fixture.errorTask.Result};if($fixture.MainWindowTitle -eq $title){break}}
-  if($fixture.MainWindowTitle -ne $title){throw 'Ventana de prueba ausente'}
-  $mode=if($Native){'--durable-probe'}else{'--durable-cpu-probe'}
+  if ($FullSeries) {
+    # Use a separate fixture so the pulse timer cannot animate the static interval.
+    $env:MC_SYNC_MARKERS='0'
+    Start-SyntheticWindow
+
+    $worker=Start-BenchChild "$bin/capture-worker.exe" @($mode,$title,"$dir/static-motion",64)
+    Record-Phase 'static-motion' 89 $worker
+    $worker.errorTask.Result | Set-Content "$dir/static-motion.log"
+    if($worker.ExitCode -ne 0){throw $worker.errorTask.Result}
+    $worker=$null
+    [void]$fixture.CloseMainWindow()
+    if(!$fixture.WaitForExit(4000)){throw 'La ventana de prueba no se cerró'}
+    $fixture=$null
+    $env:MC_SYNC_MARKERS='1'
+  }
+  Start-SyntheticWindow
+
   $worker=Start-BenchChild "$bin/capture-worker.exe" @($mode,$title,"$dir/capture",$Seconds)
   Record-Phase 'capture' ($Seconds+25) $worker
   $worker.errorTask.Result | Set-Content "$dir/capture.log"

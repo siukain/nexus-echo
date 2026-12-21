@@ -37,3 +37,27 @@ Una ejecución visible con perfil nuevo, sin inferencia y con ventana y audio si
 En el pico de captura la interfaz consumió 71,38 MiB, el proceso de captura 57,62 y FFmpeg 30,36. Solo esos tres procesos sumaron 159,36 MiB. La captura excede el presupuesto incluso sin contar los procesos auxiliares. El muestreo puede omitir procesos breves. [Resultados por fase y proceso](medicion-merge.json).
 
 Se recuperaron 33 segmentos y se decodificó el MP4 completo de 66,026 s. Se observaron 34 pulsos en cada pista. Al comparar las transiciones a blanco (luminancia media superior a 125 a 15 fps) con el inicio de audio más próximo (PCM mono de 8 kHz, pico absoluto superior a 250 en ventanas de 10 ms), el desfase fue de +63 ms al inicio y +30 ms al final. Máximo absoluto de 73 ms. La prueba no acredita diez minutos de captura continua ni el comportamiento de un micrófono físico.
+
+## Actualización del perfil eficiente de Windows · 21 de diciembre de 2026
+
+Estas tres series sustituyen la medición corta para evaluar el modo **Nexus-Echo-eficiente.cmd** en este equipo. La ruta estándar conserva el controlador gráfico de hardware. En el modo eficiente, Windows Graphics Capture usa [D3D11 WARP](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/directx-warp) para entregar imágenes a CPU. Se inicia el siguiente FFmpeg unos 533 ms antes de cerrar el segmento. Un hilo escribe a su entrada sin bloquear el acceso a la imagen actual. La cola admite seis imágenes pendientes por codificador y comparte los píxeles mientras no cambien. Al saturarse falla de forma explícita. La cola de audio admite 200 paquetes, unos 375 KiB si cada paquete contiene 10 ms mono a 48 kHz en f32.
+
+Los intentos previos detectaron bloqueos de escritura de video y cierre del canal sintético de audio. Se descartaron las series incompletas y se repitió el conjunto con el mismo ejecutable para las tres mediciones finales.
+
+| Serie | Reposo MiB | Estática y movimiento MiB | Captura 600 s MiB | Reanudación MiB | Exportación MiB | Desfase máximo ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 79,39 | 143,75 | 147,75 | 139,95 | 111,11 | 87 |
+| 2 | 79,55 | 146,96 | 146,79 | 139,95 | 111,47 | 70 |
+| 3 | 79,75 | 146,26 | 147,35 | 139,85 | 111,23 | 74 |
+
+Cada ejecución abrió GPUI con un perfil nuevo. El proceso de captura recibió por línea de comandos una ventana sintética de 640 × 360 y audio generado. La fase independiente de 64 s incluyó imagen fija y movimiento. Luego se grabaron diez minutos continuos con marcadores, una pausa y seis segundos adicionales. Se comprobaron 32 segmentos en la primera fase y 303 consecutivos en la segunda, recuperación y decodificación de los tres MP4 de 606,026 s. El análisis omite pulsos incompletos a menos de medio segundo de los extremos o de la pausa. Sin micrófono, IA ni datos reales.
+
+Los máximos observados de memoria privada agregada cumplen las metas. El margen mínimo fue de 2,25 MiB. La certificación de picos instantáneos sigue inconclusa. No se trazaron todos los procesos breves y hubo intervalos entre muestras de hasta 1,618 y 1,680 s en las series 2 y 3. La CPU es la suma de incrementos observados por proceso como porcentaje de un núcleo. La GPU y memoria residente se informan aparte. No extrapolar a otras resoluciones, equipos o perfiles.
+
+[Resultados por fase y hash del proceso de captura](captura-warp.json). Para repetir desde PowerShell 7 con Cargo en PATH y Node 24, usar el directorio que imprime la medición como argumento del último comando.
+
+~~~powershell
+npm run build:windows
+./scripts/measure-release.ps1 -Seconds 600 -Idle 30 -Runs 3 -PipeVideo -Markers -Resume -FullSeries
+node scripts/check-capture-series.mjs RUTA_DE_RESULTADOS
+~~~
