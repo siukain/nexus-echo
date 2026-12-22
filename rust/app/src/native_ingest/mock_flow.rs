@@ -694,3 +694,6 @@ async fn cancel_start_is_idempotent_and_blocks_late_start() {
     assert!(server.state.native_ingest.active.lock().unwrap().is_empty());
     server.task.abort();
 }
+
+#[path = "meeting_full.rs"]
+mod meeting_full;

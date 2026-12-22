@@ -140,3 +140,30 @@ mod manifest_tests {
     }
 
 }
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires an exported synthetic meeting and persisted bookmark"]
+fn meeting_full_marker() {
+    use std::{fs, path::PathBuf};
+    let root = PathBuf::from(std::env::var_os("NEXUS_MEETING_TEST").unwrap());
+    let load = |file: &str| -> serde_json::Value {
+        serde_json::from_slice(&fs::read(root.join(file)).unwrap()).unwrap()
+    };
+    let review = load("review.json");
+    let bookmark = load("bookmark.json");
+    let segment = review["segments"].as_array().unwrap().iter()
+        .find(|s| s["id"] == bookmark["segment_id"]).unwrap();
+    let epoch = segment["ts"].as_f64().unwrap() as u64;
+    let timeline = verified_segments(&root.join("capture")).unwrap();
+    assert_eq!(timeline.len() as u64 * 2000, review["workflow"]["elapsedMs"].as_u64().unwrap());
+    let (file, offset) = resolve_verified(&timeline, epoch).unwrap();
+    let media = media_at_epoch(&timeline, epoch).unwrap();
+    assert_eq!(media % 2000, offset);
+    assert!(file.is_file());
+    let markdown = super::review_markdown(&review["reviews"][0]["report"]);
+    assert!(markdown.contains(segment["text"].as_str().unwrap()));
+    assert!(markdown.contains(segment["id"].as_str().unwrap()));
+    fs::write(root.join("review.md"), markdown).unwrap();
+    fs::write(root.join("seek.json"), serde_json::json!({"mediaMs":media,"offsetMs":offset,"file":file.file_name().unwrap().to_str().unwrap()}).to_string()).unwrap();
+}

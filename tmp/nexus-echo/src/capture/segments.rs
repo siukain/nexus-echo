@@ -15,13 +15,16 @@ pub struct Segment {
     pub discontinuities: Vec<(u64,u64)>,
 }
 pub struct Finalized { pub sequence: u64, pub start_ms: u64, pub end_ms: u64 }
-/// One waiting segment and one currently being written; a full queue is a recording error.
+// A pair of FFmpeg closes can arrive together while another mux is in flight.
+// Queue paths to closed files only, never uncompressed frames or audio.
+const PENDING_SEGMENTS: usize = 4;
 pub fn worker() -> (SyncSender<Segment>, Receiver<Result<Finalized, String>>, JoinHandle<()>) {
-    let (tx, rx) = mpsc::sync_channel::<Segment>(1);
-    let (result_tx, result_rx) = mpsc::sync_channel(2);
+    let (tx, rx) = mpsc::sync_channel::<Segment>(PENDING_SEGMENTS);
+    let (result_tx, result_rx) = mpsc::sync_channel(PENDING_SEGMENTS + 1);
     let handle = thread::spawn(move || {
+        let mut reference = recording::StreamReference::default();
         for segment in rx {
-            let result = finalize(segment).map_err(|e| e.to_string());
+            let result = finalize(segment, &mut reference).map_err(|e| e.to_string());
             let failed = result.is_err();
             if result_tx.send(result).is_err() || failed { break; }
         }
@@ -45,13 +48,15 @@ fn publish_anchor(s:&Segment, sequence:u64) -> io::Result<()> {
     temp.persist_noclobber(target).map_err(|e|e.error)?;
     Ok(())
 }
-fn finalize(s: Segment) -> io::Result<Finalized> {
+fn finalize(s: Segment, reference: &mut recording::StreamReference) -> io::Result<Finalized> {
     let muxed = s.directory.join(format!("segment-{}-{}.tmp", s.start_ms, s.end_ms));
     if muxed.exists() { return Err(io::Error::other("Ya existe un temporal de segmento")); }
     let expected_ms = s.end_ms.checked_sub(s.start_ms).filter(|v| *v > 0).ok_or_else(|| io::Error::other("Intervalo inválido"))?;
     let offset = checked_offset(s.audio_qpc_100ns, s.video_qpc_100ns)?;
     let result = (|| {
+        use std::os::windows::process::CommandExt;
         let mut cmd = Command::new("ffmpeg");
+        cmd.creation_flags(0x08000000);
         cmd.args(["-v", "error", "-nostdin", "-i"]).arg(&s.video);
         if offset >= 0.0 { cmd.args(["-itsoffset", &format!("{offset:.7}")]); }
         else { cmd.args(["-ss", &format!("{:.7}", -offset)]); }
@@ -66,8 +71,15 @@ fn finalize(s: Segment) -> io::Result<Finalized> {
         } else {cmd.args(["-vf",VIDEO_FILTER,"-c:v","libx264","-preset","ultrafast"]);}
         let output=cmd.args(["-c:a", "aac", "-t", &format!("{:.3}", expected_ms as f64/1000.0), "-f", "mp4", "-n"]).arg(&muxed).output()?;
         if !output.status.success() { return Err(io::Error::other(format!("FFmpeg: {}", String::from_utf8_lossy(&output.stderr)))); }
-        verify_duration(&muxed, expected_ms)?;
-        let sequence = recording::commit(&s.directory, &muxed, s.start_ms, s.end_ms)?;
+        let sequence = reference.commit_timed(&s.directory, &muxed, s.start_ms, s.end_ms)?;
+        // The previous prefix remained durable until the manifest was replaced.
+        // Sample immediately, before writing the separate playback anchor.
+        if std::env::var_os("MC_TRACE_COMMITS").is_some() {
+            if let Ok(now) = super::cpu_probe::qpc() {
+                let tail = (now as u64).saturating_sub(s.audio_qpc_100ns);
+                eprintln!("published={sequence} tail_ms={}", tail.div_ceil(10_000));
+            }
+        }
         if let Err(e)=publish_anchor(&s,sequence){ eprintln!("Ancla no disponible: {e}"); }
         recording::record_discontinuities(&s.directory, &s.discontinuities)?;
         Ok(Finalized { sequence, start_ms: s.start_ms, end_ms: s.end_ms })
@@ -77,28 +89,6 @@ fn finalize(s: Segment) -> io::Result<Finalized> {
     if result.is_err() { let _ = fs::remove_file(&muxed); }
     result
 }
-
-fn verify_duration(path: &std::path::Path, expected_ms: u64) -> io::Result<()> {
-    let output = Command::new("ffprobe").args(["-v", "error", "-show_entries", "stream=codec_type,start_time,duration", "-of", "json"]).arg(path).output()?;
-    if !output.status.success() { return Err(io::Error::other("No se pudo medir duración del segmento")); }
-    let data: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(io::Error::other)?;
-    let streams = data["streams"].as_array().ok_or_else(|| io::Error::other("Faltan pistas"))?;
-    let timing = |kind: &str| -> io::Result<(f64, f64)> {
-        let stream = streams.iter().find(|s| s["codec_type"] == kind).ok_or_else(|| io::Error::other("Falta pista"))?;
-        let parse = |name: &str| -> io::Result<f64> {
-            let n: f64 = stream[name].as_str().ok_or_else(|| io::Error::other("Falta marca temporal"))?.parse().map_err(io::Error::other)?;
-            if !n.is_finite() || n < 0.0 { return Err(io::Error::other("Marca temporal inválida")); } Ok(n)
-        };
-        Ok((parse("start_time")?, parse("duration")?))
-    };
-    let (vs, vd) = timing("video")?; let (as_, ad) = timing("audio")?;
-    let expected = expected_ms as f64 / 1000.0;
-    if (vs-as_).abs() > 0.150 || ((vs+vd)-(as_+ad)).abs() > 0.150 || (vd-expected).abs() > 0.150 || (ad-expected).abs() > 0.150 {
-        return Err(io::Error::other("Duración o sincronía del segmento fuera de tolerancia"));
-    }
-    Ok(())
-}
-
 
 fn checked_offset(audio:u64, video:u64) -> io::Result<f64> {
     let delta=audio as i128-video as i128;

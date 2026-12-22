@@ -13,19 +13,91 @@ fn publish(a: &Path, b: &Path) -> io::Result<()> {
 #[cfg(not(windows))]
 fn publish(a: &Path, b: &Path) -> io::Result<()> { fs::rename(a,b) }
 fn probe(p: &Path) -> io::Result<Value> {
-    let out = Command::new("ffprobe").args(["-v","error","-show_data_hash","sha256","-show_entries","stream=codec_name,codec_type,profile,width,height,pix_fmt,sample_rate,channels,channel_layout,time_base,extradata_size,extradata_hash","-of","json"]).arg(p).output()?;
+    probe_segment(p, None)
+}
+fn probe_segment(p: &Path, expected_ms: Option<u64>) -> io::Result<Value> {
+    let mut command = Command::new("ffprobe");
+    #[cfg(windows)] {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let out = command.args(["-v","error","-show_data_hash","sha256","-show_entries","stream=start_time,duration,codec_name,codec_type,profile,width,height,pix_fmt,sample_rate,channels,channel_layout,time_base,extradata_size,extradata_hash","-of","json"]).arg(p).output()?;
     if !out.status.success() { return Err(err(String::from_utf8_lossy(&out.stderr))); }
     let v: Value = serde_json::from_slice(&out.stdout).map_err(err)?;
     let streams = v["streams"].as_array().ok_or_else(|| err("missing streams"))?;
     if !streams.iter().any(|s| s["codec_name"] == "h264" && s["codec_type"] == "video") || !streams.iter().any(|s| s["codec_name"] == "aac" && s["codec_type"] == "audio") { return Err(err("expected H.264 video and AAC audio")); }
-    Ok(v["streams"].clone())
+    if let Some(ms) = expected_ms {
+        verify_duration(streams, ms)?;
+    }
+    // Timing varies between segments and must not affect codec compatibility.
+    let mut profile = v["streams"].clone();
+    for stream in profile.as_array_mut().unwrap() {
+        let fields = stream.as_object_mut().ok_or_else(|| err("invalid stream"))?;
+        fields.remove("start_time");
+        fields.remove("duration");
+    }
+    Ok(profile)
 }
+fn verify_duration(streams: &[Value], expected_ms: u64) -> io::Result<()> {
+    let timing = |kind: &str| -> io::Result<(f64, f64)> {
+        let stream = streams.iter().find(|s| s["codec_type"] == kind).ok_or_else(|| io::Error::other("Falta pista"))?;
+        let parse = |name: &str| -> io::Result<f64> {
+            let n: f64 = stream[name].as_str().ok_or_else(|| io::Error::other("Falta marca temporal"))?.parse().map_err(io::Error::other)?;
+            if !n.is_finite() || n < 0.0 { return Err(io::Error::other("Marca temporal inválida")); } Ok(n)
+        };
+        Ok((parse("start_time")?, parse("duration")?))
+    };
+    let (vs, vd) = timing("video")?; let (as_, ad) = timing("audio")?;
+    let expected = expected_ms as f64 / 1000.0;
+    if (vs-as_).abs() > 0.150 || ((vs+vd)-(as_+ad)).abs() > 0.150 || (vd-expected).abs() > 0.150 || (ad-expected).abs() > 0.150 {
+        return Err(io::Error::other("Duración o sincronía del segmento fuera de tolerancia"));
+    }
+    Ok(())
+}
+
 pub fn commit(dir: &Path, temporary: &Path, start_ms: u64, end_ms: u64) -> io::Result<u64> {
+    commit_inner(dir, temporary, start_ms, end_ms, None)
+}
+// Per recording, never shared across sessions. A resumed recording starts
+// with a cold cache. Recovery and export still inspect every segment.
+#[derive(Default)]
+pub struct StreamReference {
+    cached: Option<(PathBuf, u64, std::time::SystemTime, Value)>,
+}
+impl StreamReference {
+    fn matches(&mut self, first: &Path, current: &Value) -> io::Result<bool> {
+        let metadata = first.metadata()?;
+        let modified = metadata.modified()?;
+        if let Some((path, size, stamp, profile)) = &self.cached {
+            if path == first && *size == metadata.len() && *stamp == modified {
+                return Ok(profile == current);
+            }
+        }
+        let profile = probe(first)?;
+        let matches = &profile == current;
+        self.cached = Some((first.to_owned(), metadata.len(), modified, profile));
+        Ok(matches)
+    }
+    #[cfg(windows)]
+    pub fn commit_timed(&mut self, dir: &Path, temporary: &Path, start_ms: u64, end_ms: u64) -> io::Result<u64> {
+        commit_inner(dir, temporary, start_ms, end_ms, Some(self))
+    }
+}
+fn commit_inner(dir: &Path, temporary: &Path, start_ms: u64, end_ms: u64, reference: Option<&mut StreamReference>) -> io::Result<u64> {
     fs::create_dir_all(dir)?;
     if end_ms <= start_ms { return Err(err("invalid interval")); }
-    let profile=probe(temporary)?;
+    let profile=probe_segment(temporary, reference.is_some().then_some(end_ms - start_ms))?;
     let mut manifest = load(dir)?;
-    let existing = manifest["segments"].as_array().ok_or_else(|| err("invalid manifest"))?; for (i, segment) in existing.iter().enumerate() { let name=format!("segment-{i:08}.mp4"); if segment["sequence"].as_u64()!=Some(i as u64) || segment["file"]!=name || segment["start_ms"].as_u64().is_none() || segment["end_ms"].as_u64().is_none() || segment["size"].as_u64().is_none() { return Err(err("invalid manifest segment")); } } if !existing.is_empty() && probe(&dir.join("segment-00000000.mp4"))? != profile { return Err(err("incompatible stream parameters")); } let segments = manifest["segments"].as_array_mut().ok_or_else(|| err("invalid manifest"))?;
+    let existing = manifest["segments"].as_array().ok_or_else(|| err("invalid manifest"))?; for (i, segment) in existing.iter().enumerate() { let name=format!("segment-{i:08}.mp4"); if segment["sequence"].as_u64()!=Some(i as u64) || segment["file"]!=name || segment["start_ms"].as_u64().is_none() || segment["end_ms"].as_u64().is_none() || segment["size"].as_u64().is_none() { return Err(err("invalid manifest segment")); } }
+    if !existing.is_empty() {
+        let first = dir.join("segment-00000000.mp4");
+        let matches = match reference {
+            Some(cache) => cache.matches(&first, &profile)?,
+            None => probe(&first)? == profile,
+        };
+        if !matches { return Err(err("incompatible stream parameters")); }
+    }
+    let segments = manifest["segments"].as_array_mut().ok_or_else(|| err("invalid manifest"))?;
     if let Some(last) = segments.last() { if last["end_ms"].as_u64() != Some(start_ms) { return Err(err("non-contiguous interval")); } }
     let seq = segments.len() as u64;
     let name = format!("segment-{seq:08}.mp4");
@@ -37,7 +109,14 @@ pub fn commit(dir: &Path, temporary: &Path, start_ms: u64, end_ms: u64) -> io::R
     segments.push(json!({"sequence":seq,"file":name,"start_ms":start_ms,"end_ms":end_ms,"size":size}));
     let temp = dir.join("manifest.tmp");
     if cfg!(test) && std::env::var_os("RECORDING_FAIL_MANIFEST_WRITE").is_some() { return Err(io::Error::new(io::ErrorKind::StorageFull, "injected disk full")); } let mut f = OpenOptions::new().create(true).truncate(true).write(true).open(&temp)?;
-    serde_json::to_writer(&mut f, &manifest).map_err(err)?; f.write_all(b"\n")?; f.sync_all()?; drop(f);
+    // Avoid a syscall for each JSON token as the recording grows.
+    let mut buffered = io::BufWriter::new(&mut f);
+    serde_json::to_writer(&mut buffered, &manifest).map_err(err)?;
+    buffered.write_all(b"\n")?;
+    buffered.flush()?;
+    drop(buffered);
+    f.sync_all()?;
+    drop(f);
     test_checkpoint("manifest_temp"); publish(&temp, &dir.join("manifest.json"))?; test_checkpoint("manifest_published");
     Ok(seq)
 }
@@ -152,6 +231,34 @@ pub fn export_cancelable(dir: &Path, destination: &Path, cancelled: &std::sync::
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn timed_probe_rejects_drift_and_invalid_timestamps() {
+        let mut tracks = [
+            json!({"codec_type":"video","start_time":"0","duration":"2"}),
+            json!({"codec_type":"audio","start_time":"0","duration":"2.02"}),
+        ];
+        verify_duration(&tracks, 2000).unwrap();
+        assert!(verify_duration(&tracks, 1000).is_err());
+        for start in ["0.2", "-0.1", "NaN", "N/A"] {
+            tracks[1]["start_time"] = json!(start);
+            assert!(verify_duration(&tracks, 2000).is_err());
+        }
+    }
+
+    #[test]
+    fn cached_profile_checks_compatibility_and_refreshes_on_resize() {
+        let path = std::env::temp_dir().join(format!("profile-{}.mp4", std::process::id()));
+        assert!(Command::new("ffmpeg").args(["-v","error","-f","lavfi","-i","testsrc=size=64x64:rate=15",
+            "-f","lavfi","-i","sine=frequency=440","-t","1","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac","-y"])
+            .arg(&path).status().unwrap().success());
+        let mut reference = StreamReference::default();
+        let profile = probe(&path).unwrap();
+        assert!(reference.matches(&path, &profile).unwrap());
+        assert!(!reference.matches(&path, &json!([])).unwrap());
+        fs::write(&path, b"invalid").unwrap();
+        assert!(reference.matches(&path, &profile).is_err());
+        fs::remove_file(path).unwrap();
+    }
     #[test]
     fn salvage_preserves_partial_and_previous_destination() {
         let d=std::env::temp_dir().join(format!("salvage-test-{}",std::process::id())); let _=fs::remove_dir_all(&d); fs::create_dir_all(&d).unwrap(); let input=d.join("openscreen.partial.mp4"); let output=d.join("export.mp4");

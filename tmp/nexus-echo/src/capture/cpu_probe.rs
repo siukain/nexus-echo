@@ -59,18 +59,35 @@ pub fn run_durable_item(item:windows::Graphics::Capture::GraphicsCaptureItem, di
   // Media Foundation keeps its original full-segment warm-up.
   let warm_tick=if matches!(encoder,pipe_encoder::Encoder::Pipe(_)){22}else{0};
   let mut prewarm:Option<thread::JoinHandle<Result<pipe_encoder::Encoder,String>>>=None;
-  let mut closing:Option<thread::JoinHandle<Result<(),String>>>=None;
+  // FFmpeg may finish out of order under load. Only publish the FIFO head.
+  // Media Foundation still has a single outstanding encoder close.
+  let close_limit=if matches!(encoder,pipe_encoder::Encoder::Pipe(_)){2}else{1};
+  type Close = thread::JoinHandle<Result<(std::path::PathBuf,i64,i64),String>>;
+  let mut closing=std::collections::VecDeque::<Close>::new();
+  let publish=|h:Close| -> Result<(),CaptureError> {
+   let part=h.join().map_err(|_|"Cierre interrumpido")?.map_err(io::Error::other)?;
+   tx.try_send(part)?;
+   Ok(())
+  };
   let mut first=0; let mut last=0; let mut seq=0u64; let mut tick=0u64; let begin=Instant::now();
   while begin.elapsed()<duration && !stop.load(Ordering::Acquire) {
    if control.is_finished(){return Err("La ventana se cerró".into());}
    let current=item.Size()?; if current.Width!=size.Width || current.Height!=size.Height{return Err("Cambió el tamaño de la ventana".into());}
+   while closing.front().is_some_and(|h|h.is_finished()) {
+    publish(closing.pop_front().unwrap())?;
+   }
    if tick>0 && tick%30==0 {
-    if let Some(h)=closing.take(){if !h.is_finished(){return Err("Cola de cierre ocupada".into());} h.join().map_err(|_|"Cierre interrumpido")?.map_err(io::Error::other)?;}
+    if closing.len()>=close_limit{return Err("Cola de cierre ocupada".into());}
     let h=prewarm.take().ok_or("Falta encoder precalentado")?; if !h.is_finished(){return Err("Encoder siguiente no está listo".into());}
     let next=h.join().map_err(|_|"Precalentamiento interrumpido")?.map_err(io::Error::other)?;
     let old=std::mem::replace(&mut encoder,next); let oldpath=path(seq); let (a,b)=(first,last);
-    let closed_tx=tx.clone();
-    closing=Some(thread::spawn(move||{wasapi::initialize_mta().ok().map_err(|e|e.to_string())?;let r=old.finish().map_err(|e|e.to_string()).and_then(|_|closed_tx.try_send((oldpath,a,b)).map_err(|e|e.to_string()));unsafe{wasapi::deinitialize();}r}));
+    closing.push_back(thread::spawn(move||{
+     let media=matches!(old,pipe_encoder::Encoder::Media(_));
+     if media {wasapi::initialize_mta().ok().map_err(|e|e.to_string())?;}
+     let result=old.finish().map_err(|e|e.to_string());
+     if media {unsafe{wasapi::deinitialize();}}
+     result.map(|_|(oldpath,a,b))
+    }));
     seq+=1;first=0;
    }
    if tick%30==warm_tick && Duration::from_secs((seq+1)*2)<duration {
@@ -84,7 +101,7 @@ pub fn run_durable_item(item:windows::Graphics::Capture::GraphicsCaptureItem, di
    encoder.send_frame_buffer(&frame.pixels,now)?; drop(guard);tick+=1;
    let next=begin+Duration::from_nanos(tick.saturating_mul(1_000_000_000)/15); if let Some(delay)=next.checked_duration_since(Instant::now()){thread::sleep(delay);}
   }
-  if let Some(h)=closing.take(){h.join().map_err(|_|"Cierre interrumpido")?.map_err(io::Error::other)?;}
+  for h in closing {publish(h)?;}
   encoder.finish()?;tx.try_send((path(seq),first,last))?;
   if let Some(h)=prewarm.take(){let unused=h.join().map_err(|_|"Precalentamiento interrumpido")?.map_err(io::Error::other)?;drop(unused);let _=fs::remove_file(path(seq+1));}
   Ok(())

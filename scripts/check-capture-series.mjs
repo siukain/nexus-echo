@@ -43,19 +43,24 @@ function samples(file, fields) {
 
 const memory = samples('samples.csv', ['private', 'resident']);
 const gpu = samples('gpu.csv', ['dedicated', 'shared']);
-function phaseStats(key) {
+function phaseStats(key, fast) {
   const points = memory.get(key);
   assert(points?.length, key);
   const peak = points.reduce((a,b) => a.private > b.private ? a : b);
+  const [,count,gap,bytes,,pids] = fast;
+  assert(Number(count)>0 && Number(gap)>=0 && Number(bytes)>0 && pids, key);
+  const privateBytes = Math.max(peak.private,Number(bytes));
   const gpuPoints = gpu.get(key) ?? [];
   const max = (rows, field) => mib(Math.max(...rows.map(p => p[field])));
   return {
-    samples: points.length, peakMs: peak.ms, privateMiB: mib(peak.private),
+    samples: points.length, regularPeakMs: peak.ms, regularMiB: mib(peak.private),
+    fastSamples: Number(count), fastMaxGapMs: Number(gap), fastMiB: mib(Number(bytes)),
+    fastProcessCount: pids.split(' ').length, privateMiB: mib(privateBytes),
     cpuCorePercent: Number((100*points.reduce((sum,p)=>sum+p.cpuMs,0)/Math.max(1,points.at(-1).ms-points[0].ms)).toFixed(2)),
     residentMiB: max(points, 'resident'),
     gpuDedicatedMiB: gpuPoints.length ? max(gpuPoints, 'dedicated') : null,
     maxGapMs: Math.max(0, ...points.slice(1).map((p,i) => p.ms - points[i].ms)),
-    observedWithinBudget: peak.private <= (key.endsWith('/idle') ? 85 : 150) * 1048576
+    observedWithinBudget: privateBytes <= (key.endsWith('/idle') ? 85 : 150) * 1048576
   };
 }
 
@@ -86,6 +91,17 @@ function timing(file) {
 const results = [];
 for (let run=1; run<=3; run++) {
   const dir = 'run'+run;
+  // QPC sampled after the durable manifest replacement, before playback metadata.
+  const publishTimes = [['static-motion',0,32],['capture',0,300],['resume',300,3]].flatMap(([log,start,count])=>{
+    const matches = [...read(join(dir,log+'.log')).matchAll(/published=(\d+) tail_ms=(\d+)/g)];
+    assert.equal(matches.length,count,log);
+    return matches.map(([,seq,ms],i)=>{
+      assert.equal(Number(seq),start+i);
+      assert(Number(ms)>=1850);
+      return Number(ms);
+    });
+  });
+  const maxTailMs = Math.max(...publishTimes);
   for (const [folder,count] of [['static-motion',32],['capture',303]]) {
     const {segments} = JSON.parse(read(join(dir,folder,'manifest.json')));
     assert.equal(segments.length,count);
@@ -93,15 +109,20 @@ for (let run=1; run<=3; run++) {
       assert.equal(s.sequence,i);
       assert.equal(s.start_ms,i*2000);
       assert.equal(s.end_ms,(i+1)*2000);
+      const name = join(dir,folder,'anchor-'+String(i).padStart(8,'0')+'.json');
+      const anchor = JSON.parse(read(name));
+      assert.equal(anchor.sequence,i);
+      assert.equal(anchor.media_start_ms,s.start_ms);
     });
   }
+  const traces = read(join(dir,'trace.csv')).trim().split(/\r?\n/).map(line=>line.split(','));
   const phases = Object.fromEntries(['startup','idle','static-motion','capture','paused','resumed','recover','export','post']
-    .map(name => [name,phaseStats(run+'/'+name)]));
+    .map(name => [name,phaseStats(run+'/'+name,traces.find(row=>row[0]===name))]));
   const duration = Number(read(join(dir,'duration.txt')).trim());
   assert(Math.abs(duration-606)<0.15);
   const sync = timing(join(root,dir,'final.mp4'));
-  results.push({run,duration,phases,sync});
+  results.push({run,duration,phases,sync,maxTailMs});
 }
 const workerSha256 = JSON.parse(read('bin/bundle.json')).sha256['capture-worker.exe'];
 console.log(JSON.stringify({config,workerSha256,results},null,2));
-if (results.some(r => r.sync.maxAbsMs>150 || Object.values(r.phases).some(p=>!p.observedWithinBudget))) process.exitCode=1;
+if (results.some(r => r.maxTailMs>3000 || r.sync.maxAbsMs>150 || Object.values(r.phases).some(p=>!p.observedWithinBudget))) process.exitCode=1;

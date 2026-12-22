@@ -1,0 +1,33 @@
+{
+  "revision": "1962288f527ef4072a61871209da3aa720de15b7",
+  "windows": "10.0.26300",
+  "cpu": "12th Gen Intel(R) Core(TM) i7-12700F",
+  "node": "v24.13.0",
+  "worker": "1fbec29495735464bb0fa147bf82c51be29d6ee89307c34f80bcc391ba643f31",
+  "smoke": false,
+  "duration": 600.026,
+  "elapsedMs": 642765,
+  "objectives": {
+    "Alcance": "done",
+    "Presupuesto": "done",
+    "Aprobación": "done",
+    "Plazo": "partial",
+    "Seguimiento": "pending"
+  },
+  "segments": 300,
+  "turns": 21,
+  "pauseMs": 7106,
+  "outageMs": 30001,
+  "segmentsDuringOutage": 14,
+  "marker": {
+    "mediaMs": 122810,
+    "offsetMs": 810,
+    "file": "segment-00000061.mp4"
+  },
+  "media": {
+    "errorMs": 10,
+    "staticY": 0,
+    "movingY": 0.1944775333333333
+  },
+  "clientIsolation": true
+}

@@ -1,5 +1,6 @@
 param([int]$Seconds=30,[int]$Idle=30,[int]$Runs=3,[switch]$Native,[switch]$MotionOnly,[switch]$Resume,[switch]$Nvenc,[switch]$PipeVideo,[switch]$Markers,[switch]$FullSeries)
 $ErrorActionPreference='Stop'
+$env:MC_TRACE_COMMITS='1'
 if ($Seconds -lt 3 -or $Seconds -gt 600 -or $Runs -notin 1..3) {throw 'Duración o repeticiones inválidas'}
 if ($FullSeries -and ($Seconds -ne 600 -or $Idle -lt 30 -or !$Markers -or !$Resume -or $MotionOnly)) {
  throw 'FullSeries requiere 600 s, reposo de 30 s o más, marcadores y reanudación'
@@ -18,6 +19,44 @@ using System;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
 public static class ResourceTree {
+ [StructLayout(LayoutKind.Sequential)] struct Memory {
+  public uint size, faults;
+  public UIntPtr peakResident,resident,peakPaged,paged,peakNonPaged,nonPaged,page,peakPage,privateBytes;
+ }
+ [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int pid);
+ [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr process,out long created,out long exited,out long kernel,out long user);
+ [DllImport("psapi.dll")] static extern bool GetProcessMemoryInfo(IntPtr process,ref Memory counters,uint size);
+ // Independent of the GPU query. Retain one peak breakdown per phase and
+ // a lifetime trace of observed descendants without buffering every frame.
+ public static System.Threading.Tasks.Task Trace(string path,int[] roots,long appStart,string phase,System.Threading.CancellationToken stop) {
+  return System.Threading.Tasks.Task.Run(()=>{
+   var clock=System.Diagnostics.Stopwatch.StartNew();
+   var seen=new Dictionary<int,long>();
+   long peak=0, previous=0, gap=0, count=0;
+   string detail="";
+   do {
+    long now=clock.ElapsedMilliseconds, sum=0;
+    gap=Math.Max(gap,now-previous); previous=now;
+    var parts=new List<string>();
+    foreach(int pid in Tree(roots)) {
+     IntPtr h=OpenProcess(0x1000,false,pid);
+     if(h==IntPtr.Zero) continue;
+     try {
+      if(!GetProcessTimes(h,out long created,out _,out _,out _) || created<appStart) continue;
+      Memory m=new Memory(); m.size=(uint)Marshal.SizeOf(m);
+      if(!GetProcessMemoryInfo(h,ref m,m.size)) continue;
+      if(!seen.ContainsKey(pid)) seen[pid]=now;
+      sum+=(long)m.privateBytes;
+      parts.Add(pid+"="+m.privateBytes);
+     } finally {CloseHandle(h);}
+    }
+    if(sum>peak){peak=sum;detail=String.Join(" ",parts);}
+    count++;
+   } while(!stop.WaitHandle.WaitOne(10));
+   if(peak==0) throw new Exception("Missing fast samples");
+   System.IO.File.AppendAllText(path,phase+","+count+","+gap+","+peak+","+detail+","+String.Join(" ",seen.Keys)+Environment.NewLine);
+  });
+ }
  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct Entry {
  public uint size,usage,pid; public IntPtr heap; public uint module,threads,parent; public int priority; public uint flags;
  [MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)] public string name;
@@ -28,12 +67,27 @@ public static class ResourceTree {
  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
  public static int[] Tree(int[] roots) {
   var ids=new HashSet<int>(roots); var parents=new Dictionary<int,int>();
+  var created=new Dictionary<int,long>();
+  long Created(int pid) {
+   if(created.TryGetValue(pid,out var value)) return value;
+   var handle=OpenProcess(0x1000,false,pid);
+   if(handle==IntPtr.Zero) return 0;
+   try {
+    if(!GetProcessTimes(handle,out value,out _,out _,out _)) return 0;
+    return created[pid]=value;
+   } finally {CloseHandle(handle);}
+  }
   var h=CreateToolhelp32Snapshot(2,0); if(h==new IntPtr(-1)) throw new Exception("Process snapshot failed");
   try { Entry e=new Entry();e.size=(uint)Marshal.SizeOf(e);
     if(!Process32FirstW(h,ref e)) throw new Exception("Missing process tree");
     do { parents[(int)e.pid]=(int)e.parent; } while(Process32NextW(h,ref e));
   } finally {CloseHandle(h);}
-  bool more; do {more=false; foreach(var p in parents) if(ids.Contains(p.Value)&&ids.Add(p.Key))more=true;}while(more);
+  // The recorded parent PID may already belong to a newer process.
+  bool more; do {more=false; foreach(var p in parents) {
+   if(!ids.Contains(p.Value) || ids.Contains(p.Key)) continue;
+   long parent=Created(p.Value);
+   if(parent>0 && Created(p.Key)>=parent && ids.Add(p.Key)) more=true;
+  }}while(more);
   return new List<int>(ids).ToArray();
  }
 }
@@ -57,6 +111,11 @@ function Start-SyntheticWindow {
   if($fixture.MainWindowTitle -ne $title){throw 'Ventana de prueba ausente'}
 }
 function Record-Phase($phase,$duration,$child=$null,$until=$null) {
+ $cancel=[Threading.CancellationTokenSource]::new()
+ $ids=@($app.Id)
+ if($child){$ids+=$child.Id}
+ $trace=[ResourceTree]::Trace("$dir/trace.csv",$ids,$app.StartTime.ToFileTimeUtc(),$phase,$cancel.Token)
+ try {
  $end=$clock.Elapsed.TotalSeconds+$duration
  do {
   if($app.HasExited){throw "GPUI cerró: $($app.errorTask.Result)"}
@@ -84,6 +143,11 @@ function Record-Phase($phase,$duration,$child=$null,$until=$null) {
   Start-Sleep -Milliseconds 45
  } while($clock.Elapsed.TotalSeconds -lt $end)
  if($child -and !$child.HasExited -and !$until){throw "Timeout $phase"}
+ } finally {
+  $cancel.Cancel()
+  $trace.Wait()
+  $cancel.Dispose()
+ }
 }
 $bin=Join-Path $work "bin"
 & node "$PSScriptRoot/package-pilot.mjs" $bin
@@ -129,7 +193,7 @@ for($n=1;$n -le $Runs;$n++){
     $before=Get-Content "$dir/capture/manifest.json" -Raw | ConvertFrom-Json
     Record-Phase "paused" 3
     $worker=Start-BenchChild "$bin/capture-worker.exe" @("--durable-resume-probe",$title,"$dir/capture",6)
-    Record-Phase "resumed" 30 $worker
+    Record-Phase "resumed" 180 $worker
     $worker.errorTask.Result | Set-Content "$dir/resume.log"
     if($worker.ExitCode -ne 0){throw $worker.errorTask.Result}
     $after=Get-Content "$dir/capture/manifest.json" -Raw | ConvertFrom-Json
@@ -147,7 +211,7 @@ for($n=1;$n -le $Runs;$n++){
     $worker=[Diagnostics.Process]::Start($info)
     $worker.StandardInput.WriteLine((@{version=1;command=$action;recording_id='synthetic';request_id='test';directory="$dir/capture";destination="$dir/final.mp4"}|ConvertTo-Json -Compress))
     $response=$worker.StandardOutput.ReadLineAsync()
-    Record-Phase $action 75 $worker $response
+    Record-Phase $action 480 $worker $response
     if(!$response.IsCompleted){throw "Timeout $action"}
     $event=$response.Result | ConvertFrom-Json
     if($event.event -notin 'recovered','exported'){throw "$action $($event.event) $($event.message)"}

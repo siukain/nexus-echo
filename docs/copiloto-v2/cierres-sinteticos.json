@@ -1,0 +1,59 @@
+{
+  "results": [
+    {
+      "targetMs": 5850,
+      "exitMs": 5862,
+      "confirmed": 2,
+      "recovered": 2,
+      "endMs": 4000,
+      "lostMs": 1862,
+      "orphans": 0
+    },
+    {
+      "targetMs": 6060,
+      "exitMs": 6071,
+      "confirmed": 2,
+      "recovered": 2,
+      "endMs": 4000,
+      "lostMs": 2071,
+      "orphans": 0
+    },
+    {
+      "targetMs": 6350,
+      "exitMs": 6357,
+      "confirmed": 3,
+      "recovered": 3,
+      "endMs": 6000,
+      "lostMs": 357,
+      "orphans": 0
+    },
+    {
+      "targetMs": 6750,
+      "exitMs": 6759,
+      "confirmed": 3,
+      "recovered": 3,
+      "endMs": 6000,
+      "lostMs": 759,
+      "orphans": 0
+    },
+    {
+      "targetMs": 7020,
+      "exitMs": 7024,
+      "confirmed": 3,
+      "recovered": 3,
+      "endMs": 6000,
+      "lostMs": 1024,
+      "orphans": 0
+    },
+    {
+      "targetMs": 7970,
+      "exitMs": 7981,
+      "confirmed": 3,
+      "recovered": 3,
+      "endMs": 6000,
+      "lostMs": 1981,
+      "orphans": 0
+    }
+  ],
+  "workerSha256": "B235A22910333B2E0330B50CA47B071BE88CB550F57C60E6907DD652D5615179"
+}

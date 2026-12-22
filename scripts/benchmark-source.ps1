@@ -26,6 +26,9 @@ $timer.add_Tick({
     $label.Text="Nexus Echo`nPrueba local · "+$clock.Elapsed.ToString('mm\:ss\.ff')
   }
 })
+if ($env:NEXUS_MEETING_TEST) {
+  $form.add_Shown({ [Console]::WriteLine("READY") })
+}
 $timer.Start()
 try { [void]$form.ShowDialog() } finally { $timer.Dispose(); $form.Dispose() }
 
