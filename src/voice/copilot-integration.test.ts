@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 import { Script } from "node:vm";
 import { setTimeout as delay } from "node:timers/promises";
 
-test("written companion flow, critical-only speech and reset isolation with local mocks", { timeout: 20000 }, async () => {
+test("written companion flow, critical-only speech and reset isolation with local mocks", { timeout: 20000 }, async (t) => {
   let ttsCalls = 0;
   const sttPaths: string[] = [];
   let sttHealth = 0;
@@ -40,6 +40,10 @@ test("written companion flow, critical-only speech and reset isolation with loca
     } else { res.setHeader("Content-Type", "application/json"); res.end("{}"); }
   });
   await new Promise<void>((done) => mock.listen(0, "127.0.0.1", done));
+  t.after(() => new Promise<void>((done) => {
+    mock.close(() => done());
+    mock.closeAllConnections();
+  }));
   const mockPort = (mock.address() as { port: number }).port;
   const reserve = http.createServer();
   await new Promise<void>((done) => reserve.listen(0, "127.0.0.1", done));
@@ -47,6 +51,7 @@ test("written companion flow, critical-only speech and reset isolation with loca
   await new Promise<void>((done) => reserve.close(() => done()));
   mkdirSync(resolve("tmp"), { recursive: true });
   const data = mkdtempSync(resolve("tmp/copilot-integration-"));
+  t.after(() => rmSync(data, { recursive: true, force: true }));
   const projectRoot=resolve(data,'project');
   mkdirSync(resolve(projectRoot,'src/voice'),{recursive:true});
   cpSync(resolve('src/prompts'),resolve(projectRoot,'src/prompts'),{recursive:true});
@@ -56,7 +61,7 @@ test("written companion flow, critical-only speech and reset isolation with loca
   const legacy=newCall();delete (legacy as Partial<typeof legacy>).support;
   new CopilotStore(resolve(data,'copilot-calls')).save(legacy);
   const compiledServer = fileURLToPath(new URL("./copilot-server.js", import.meta.url));
-  const serverArgs = existsSync(compiledServer) ? [compiledServer] : ["node_modules/tsx/dist/cli.mjs", "src/voice/copilot-server.ts"];
+  const serverArgs = existsSync(compiledServer) ? [compiledServer] : ["--import", "tsx", "src/voice/copilot-server.ts"];
   const child = spawn(process.execPath, serverArgs, {
     cwd: process.cwd(), stdio: ["ignore", "pipe", "pipe"], env: { ...process.env,
       OPENAI_API_KEY: "", OPENROUTER_API_KEY: "", COPILOT_BRAIN: "ollama", COPILOT_PORT: String(port),
@@ -66,6 +71,9 @@ test("written companion flow, critical-only speech and reset isolation with loca
       TLS_CERT_PATH: resolve(data, "missing-cert"), TLS_KEY_PATH: resolve(data, "missing-key"),
       COPILOT_DEBOUNCE_MS: "10000", COPILOT_DEEP_INTERVAL_MS: "3600000" },
   });
+  // Subscribe before probing readiness. A failed import can end the server immediately.
+  const closed = new Promise<void>((done) => child.once("close", () => done()));
+  child.on("error", (err) => { logs += err.message; });
   let logs = ""; child.stdout.on("data", (b) => { logs += b; }); child.stderr.on("data", (b) => { logs += b; });
   const base = `http://127.0.0.1:${port}`;
   const post = (path: string, body = {}) => fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -75,6 +83,7 @@ test("written companion flow, critical-only speech and reset isolation with loca
   try {
     let up = false;
     for (let i = 0; i < 60; i++) {
+      if (child.exitCode !== null || child.signalCode !== null || !child.pid) break;
       try { if ((await fetch(base + "/state")).ok) { up = true; break; } } catch {}
       await delay(50);
     }
@@ -160,9 +169,9 @@ test("written companion flow, critical-only speech and reset isolation with loca
     const lastReset = events.map((e) => !!e.reset).lastIndexOf(true);
     assert.ok(!events.slice(lastReset + 1).some((e) => e.support || e.audio || e.error), "Old model response must not leak into the new call");
   } finally {
-    sseAbort.abort(); secondAbort.abort(); child.kill();
-    await new Promise<void>((done) => child.once("exit", () => done()));
-    await new Promise<void>((done) => mock.close(() => done()));
-    rmSync(data, { recursive: true, force: true });
+    sseAbort.abort(); secondAbort.abort();
+    if (child.pid && child.exitCode === null && child.signalCode === null) child.kill();
+    const force = setTimeout(() => child.kill("SIGKILL"), 2000);
+    try { await closed; } finally { clearTimeout(force); }
   }
 });

@@ -62,6 +62,7 @@ jobs:
           components: rustfmt, clippy
       - run: npm ci
       - run: npm run check
+        timeout-minutes: 20
       - run: npm run build
       - run: npm run native:check
       - run: python -m py_compile services/transcription.py services/tts.py
