@@ -53,6 +53,50 @@ pub fn application(cancel: std::sync::Arc<std::sync::atomic::AtomicBool>, pid:u3
     if pid==0 || started==0 { return Err(crate::i18n::text("Selecciona una aplicación válida").into()); }
     run_probe(cancel,vec!["--application-audio-probe".into(),pid.to_string(),started.to_string()])
 }
+fn probe_response(success: bool, text: &str) -> Result<f32, String> {
+    if success {
+        return text.parse::<f32>().ok()
+            .filter(|peak| (0.0..=1.0).contains(peak))
+            .ok_or_else(|| crate::i18n::text("Nivel de micrófono inválido").to_string());
+    }
+    Err(match text {
+        "microphone_access_denied" => crate::ui_format!(
+            "Windows denegó el acceso. En Configuración, abre Privacidad y seguridad → Micrófono, permite el acceso de las aplicaciones de escritorio y vuelve a probar.",
+            "Windows denied access. In Settings, open Privacy & security → Microphone, allow desktop apps to access it and try again."),
+        "microphone_unavailable" => crate::ui_format!(
+            "Dispositivo desconectado o no disponible. Reconecta el micrófono o selecciona otro y vuelve a probar.",
+            "Device disconnected or unavailable. Reconnect the microphone or select another one and try again."),
+        _ => crate::i18n::text("No se pudo comprobar la fuente. Revisa permisos y conexión.").into(),
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn synthetic_permission_retry_and_levels() {
+    let mut state = Diagnostic::default();
+    let first = state.begin().unwrap();
+    let denied = probe_response(false, "microphone_access_denied").unwrap_err();
+    assert!(denied.contains("Windows"));
+    assert!(state.finish(first, false));
+    let retry = state.begin().unwrap();
+    assert_ne!(denied, probe_response(false, "microphone_unavailable").unwrap_err());
+    assert!(!probe_response(false, "private driver details").unwrap_err().contains("private"));
+    for invalid in ["NaN", "inf", "-0.2", "1.1", ""] {
+        assert!(probe_response(true, invalid).is_err());
+    }
+    assert_eq!(probe_response(true, "0"), Ok(0.0));
+    assert_eq!(probe_response(true, "0.5"), Ok(0.5));
+    assert!(state.finish(retry, true));
+}
+
+#[cfg(test)]
+#[test]
+fn cancelled_before_launch_does_not_need_a_worker() {
+    let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    assert_eq!(run_probe(cancelled, vec!["--invalid-synthetic-test".into()]),
+        Err(crate::i18n::text("Diagnóstico cancelado").into()));
+}
+
 fn run_probe(cancel: std::sync::Arc<std::sync::atomic::AtomicBool>, args:Vec<String>) -> Result<f32,String> {
     use std::process::{Command, Stdio};
     use std::sync::atomic::Ordering;
@@ -73,6 +117,10 @@ fn run_probe(cancel: std::sync::Arc<std::sync::atomic::AtomicBool>, args:Vec<Str
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
     }
+    // Storage checks may still have been running when the user cancelled.
+    if cancel.load(Ordering::Acquire) {
+        return Err(crate::i18n::text("Diagnóstico cancelado").into());
+    }
     let mut child = command
         .spawn()
         .map_err(|e| crate::ui_format!("No se pudo abrir el diagnóstico: {e}","Could not start the check: {e}"))?;
@@ -90,21 +138,11 @@ fn run_probe(cancel: std::sync::Arc<std::sync::atomic::AtomicBool>, args:Vec<Str
         }
         match child.try_wait() {
             Ok(Some(status)) => {
-                return if status.success() {
-                    use std::io::Read;
-                    let mut text = String::new();
-                    child
-                        .stdout
-                        .take()
-                        .unwrap()
-                        .read_to_string(&mut text)
-                        .map_err(|e| e.to_string())?;
-                    text.trim()
-                        .parse::<f32>()
-                        .map_err(|_| crate::i18n::text("Nivel de micrófono inválido").to_string())
-                } else {
-                    Err(crate::i18n::text("No se pudo comprobar la fuente. Revisa permisos y conexión.").into())
-                };
+                use std::io::Read;
+                let mut text = String::new();
+                child.stdout.take().unwrap().take(256).read_to_string(&mut text)
+                    .map_err(|e| e.to_string())?;
+                return probe_response(status.success(), text.trim());
             }
             Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
             Err(e) => {

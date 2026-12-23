@@ -25,11 +25,46 @@ pub fn default_microphone_id() -> Result<String,String> {
 pub fn run_selected(stop:Arc<AtomicBool>, packets:SyncSender<AudioPacket>, ready:SyncSender<Result<(),String>>, fanout:Option<super::transcription_fanout::Sender>, id:Option<String>) -> Result<(),String> {
     run_input(stop,Some(packets),ready,fanout,id)
 }
-fn microphone_error(error: WasapiError) -> String {
-    if matches!(&error, WasapiError::Windows(e) if e.code().0 == 0x88890004u32 as i32) { "El micrófono fue desconectado o dejó de estar disponible".into() }
-    else { format!("Error del micrófono: {error}") }
+const ACCESS_DENIED: &str = "Windows denegó el acceso al micrófono";
+const UNAVAILABLE: &str = "El micrófono fue desconectado o dejó de estar disponible";
+
+fn endpoint_failure(code: u32) -> Option<&'static str> {
+    match code {
+        0x80070005 => Some(ACCESS_DENIED), // E_ACCESSDENIED
+        0x88890004 | 0x80070490 => Some(UNAVAILABLE), // device invalidated / endpoint not found
+        _ => None,
+    }
 }
 
+fn microphone_error(error: WasapiError) -> String {
+    if let WasapiError::Windows(e) = &error {
+        if let Some(message) = endpoint_failure(e.code().0 as u32) {
+            return message.into();
+        }
+    }
+    format!("Error del micrófono: {error}")
+}
+
+// Expose only stable categories to the diagnostic client, never driver details.
+pub fn probe_failure(error: &str) -> &'static str {
+    match error {
+        ACCESS_DENIED => "microphone_access_denied",
+        UNAVAILABLE => "microphone_unavailable",
+        _ => "microphone_error",
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn maps_windows_probe_failures_without_opening_audio() {
+    for (code, tag) in [(0x80070005, "microphone_access_denied"),
+                        (0x88890004, "microphone_unavailable"),
+                        (0x80070490, "microphone_unavailable")] {
+        assert_eq!(probe_failure(endpoint_failure(code).unwrap()), tag);
+    }
+    assert_eq!(endpoint_failure(0x80004005), None);
+    assert_eq!(probe_failure("unknown driver failure"), "microphone_error");
+}
 pub struct AudioPacket { pub bytes: Vec<u8>, pub timestamp_100ns: u64, pub device_index: u64, pub discontinuity: bool }
 /// Runs on a dedicated COM thread. An overflowing queue or invalid timestamp stops capture.
 pub fn run(stop: Arc<AtomicBool>, packets: SyncSender<AudioPacket>, ready: SyncSender<Result<(), String>>) -> Result<(), String> {
@@ -57,13 +92,13 @@ fn run_inner(stop: Arc<AtomicBool>, packets: Option<SyncSender<AudioPacket>>, re
         Some(id) => enumerator.get_device(&id),
         None => enumerator.get_default_device(Direction::Capture),
     }.map_err(microphone_error)?;
-    let mut client = device.get_iaudioclient().map_err(|e| e.to_string())?;
+    let mut client = device.get_iaudioclient().map_err(microphone_error)?;
     let format = WaveFormat::new(32, 32, SampleType::Float, 48_000, 1, None);
-    client.initialize_client(&format, Direction::Capture, StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 0 }, None).map_err(|e| e.to_string())?;
-    let event = client.set_get_eventhandle().map_err(|e| e.to_string())?;
-    let capture = client.get_audiocaptureclient().map_err(|e| e.to_string())?;
+    client.initialize_client(&format, Direction::Capture, StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 0 }, None).map_err(microphone_error)?;
+    let event = client.set_get_eventhandle().map_err(microphone_error)?;
+    let capture = client.get_audiocaptureclient().map_err(microphone_error)?;
     if stop.load(Ordering::Acquire) { return Ok(()); }
-    client.start_stream().map_err(|e| e.to_string())?;
+    client.start_stream().map_err(microphone_error)?;
     if let Some(channel) = ready.take() { channel.send(Ok(())).map_err(|e| e.to_string())?; }
 
     let mut last_packet = std::time::Instant::now();
@@ -121,9 +156,3 @@ pub fn probe(microphone_id: Option<String>) -> Result<(u64, f32), String> {
     let result = worker.join().map_err(|_| "Hilo de micrófono terminó inesperadamente".to_string())?;
     readiness?; result?; if bytes == 0 { return Err("Micrófono no entregó muestras".into()); } Ok((bytes,peak))
 }
-
-
-
-
-
-

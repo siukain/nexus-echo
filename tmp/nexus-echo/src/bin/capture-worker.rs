@@ -49,7 +49,10 @@ fn main() -> io::Result<()> {
         println!("{peak}"); return Ok(());
     }
     if args.get(1).is_some_and(|s| s == "--audio-probe") {
-        let (bytes, peak) = capture::audio::probe(args.get(2).cloned()).map_err(io::Error::other)?;
+        let (bytes, peak) = capture::audio::probe(args.get(2).cloned()).map_err(|error| {
+            println!("{}", capture::audio::probe_failure(&error));
+            io::Error::other(error)
+        })?;
         println!("{peak}"); eprintln!("Microphone: {bytes} bytes PCM received");
         return Ok(());
     }
