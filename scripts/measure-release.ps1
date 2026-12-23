@@ -11,14 +11,57 @@ $root=(Resolve-Path "$PSScriptRoot/..").Path
 $ui=Join-Path $root 'tmp/nexus-echo'
 $bin=Join-Path $ui 'target/release'
 $server=Join-Path $root 'rust/app/target/release'
-$work=Join-Path $root ('../resources-'+[guid]::NewGuid().ToString('N'))
+$work=Join-Path ([IO.Path]::GetTempPath()) ('nexus-resources-'+[guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $work)
 Write-Output $work
+Add-Type -Path "$PSScriptRoot/MeasuredProcess.cs"
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
 public static class ResourceTree {
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool SetWindowText(IntPtr hwnd,string title);
+ [DllImport("user32.dll")] static extern bool EnableWindow(IntPtr hwnd,bool enabled);
+ [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
+ public static void Isolate(IntPtr hwnd,bool isolate) {
+  if(isolate) SetWindowText(hwnd,"Nexus Echo - Prueba sintetica en curso");
+  EnableWindow(hwnd,!isolate);
+  if(isolate && IsWindowEnabled(hwnd)) throw new Exception("Cannot isolate benchmark window");
+ }
+ [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr CreateJobObject(IntPtr security, string name);
+
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool IsProcessInJob(IntPtr process,IntPtr job,out bool member);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool QueryInformationJobObject(IntPtr job,int kind,out Limits data,int length,IntPtr returned);
+ [DllImport("kernel32.dll",SetLastError=true,EntryPoint="QueryInformationJobObject")]
+ static extern bool QueryMembers(IntPtr job,int kind,[Out] byte[] data,int length,IntPtr returned);
+ static IEnumerable<int> Members(byte[] buffer) {
+  if(!QueryMembers(job,3,buffer,buffer.Length,IntPtr.Zero)) throw new System.ComponentModel.Win32Exception();
+  int n=BitConverter.ToInt32(buffer,4);
+  for(int i=0;i<n;i++) yield return BitConverter.ToInt32(buffer,8+i*IntPtr.Size);
+ }
+ [StructLayout(LayoutKind.Sequential)] struct Limits {
+  public long processTime,jobTime;
+  public uint flags;
+  public UIntPtr minWS,maxWS;
+  public uint active;
+  public UIntPtr affinity;
+  public uint priority,scheduling;
+  public ulong reads,writes,other,readBytes,writeBytes,otherBytes;
+  public UIntPtr processLimit,jobLimit,peakProcess,peakJob;
+ }
+ static IntPtr job;
+ public static long ConsoleReserve {get;private set;}
+ public static void Begin() {
+  job=CreateJobObject(IntPtr.Zero,null);
+  ConsoleReserve=0;
+  if(job==IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+ }
+ public static IntPtr Handle => job;
+ public static long Peak() {
+  if(!QueryInformationJobObject(job,9,out Limits info,Marshal.SizeOf<Limits>(),IntPtr.Zero)) throw new System.ComponentModel.Win32Exception();
+  return (long)info.peakJob;
+ }
+ public static void End() {CloseHandle(job);job=IntPtr.Zero;}
  [StructLayout(LayoutKind.Sequential)] struct Memory {
   public uint size, faults;
   public UIntPtr peakResident,resident,peakPaged,paged,peakNonPaged,nonPaged,page,peakPage,privateBytes;
@@ -26,25 +69,55 @@ public static class ResourceTree {
  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int pid);
  [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr process,out long created,out long exited,out long kernel,out long user);
  [DllImport("psapi.dll")] static extern bool GetProcessMemoryInfo(IntPtr process,ref Memory counters,uint size);
+ // Read each process once. ProcessName / WorkingSet64 on fresh .NET Process
+ // objects can trigger repeated system-wide process enumerations.
+ public static List<object> Snapshot(int[] ids,long start,int run,string phase,long ms) {
+  var rows=new List<object>();
+  foreach(int pid in ids) {
+   var h=OpenProcess(0x1000,false,pid);
+   if(h==IntPtr.Zero) continue;
+   try {
+    if(!GetProcessTimes(h,out long created,out _,out long kernel,out long user) || created<start) continue;
+    Memory m=new Memory();m.size=(uint)Marshal.SizeOf(m);
+    if(!GetProcessMemoryInfo(h,ref m,m.size)) continue;
+    rows.Add(new {run, phase, ms, pid, @private=(long)m.privateBytes,
+      resident=(long)m.resident, cpu_ms=(kernel+user)/10000});
+   } finally {CloseHandle(h);}
+  }
+  return rows;
+ }
  // Independent of the GPU query. Retain one peak breakdown per phase and
  // a lifetime trace of observed descendants without buffering every frame.
  public static System.Threading.Tasks.Task Trace(string path,int[] roots,long appStart,string phase,System.Threading.CancellationToken stop) {
   return System.Threading.Tasks.Task.Run(()=>{
    var clock=System.Diagnostics.Stopwatch.StartNew();
    var seen=new Dictionary<int,long>();
+   var consoles=new Dictionary<long,long>();
+   var buffer=new byte[8+256*IntPtr.Size];
    long peak=0, previous=0, gap=0, count=0;
    string detail="";
    do {
     long now=clock.ElapsedMilliseconds, sum=0;
     gap=Math.Max(gap,now-previous); previous=now;
     var parts=new List<string>();
-    foreach(int pid in Tree(roots)) {
+    // Query only the kernel job between periodic cross-checks of the full tree.
+    foreach(int pid in count%25==0 ? Tree(roots) : Members(buffer)) {
      IntPtr h=OpenProcess(0x1000,false,pid);
      if(h==IntPtr.Zero) continue;
      try {
       if(!GetProcessTimes(h,out long created,out _,out _,out _) || created<appStart) continue;
       Memory m=new Memory(); m.size=(uint)Marshal.SizeOf(m);
       if(!GetProcessMemoryInfo(h,ref m,m.size)) continue;
+      if(!IsProcessInJob(h,job,out bool member)) throw new System.ComponentModel.Win32Exception();
+      if(!member) {
+       // A console host can exist before Process.Start returns. Charge its
+       // lifetime high-water mark in addition to the kernel's entire job peak.
+       using(var p=System.Diagnostics.Process.GetProcessById(pid)) {
+        if(p.ProcessName!="conhost") throw new Exception("Process outside measurement job: "+pid);
+       }
+       consoles.TryGetValue(created,out long old);
+       consoles[created]=Math.Max(old,(long)m.peakPage);
+      }
       if(!seen.ContainsKey(pid)) seen[pid]=now;
       sum+=(long)m.privateBytes;
       parts.Add(pid+"="+m.privateBytes);
@@ -54,6 +127,9 @@ public static class ResourceTree {
     count++;
    } while(!stop.WaitHandle.WaitOne(10));
    if(peak==0) throw new Exception("Missing fast samples");
+   long reserve=0;
+   foreach(long bytes in consoles.Values) reserve+=bytes;
+   ConsoleReserve=Math.Max(ConsoleReserve,reserve);
    System.IO.File.AppendAllText(path,phase+","+count+","+gap+","+peak+","+detail+","+String.Join(" ",seen.Keys)+Environment.NewLine);
   });
  }
@@ -93,6 +169,14 @@ public static class ResourceTree {
 }
 "@
 function Start-BenchChild($exe,$arguments) {
+ if($exe -ne 'powershell.exe'){
+  $measured=[MeasuredProcess]::Launch([ResourceTree]::Handle,$exe,[string[]]$arguments)
+  $proc=$measured.Child
+  $proc | Add-Member NoteProperty outputTask $measured.Output.ReadToEndAsync()
+  $proc | Add-Member NoteProperty errorTask $measured.Error.ReadToEndAsync()
+  $measured.Input.Close()
+  return $proc
+ }
  $info=[Diagnostics.ProcessStartInfo]::new()
  $info.FileName=$exe; $info.UseShellExecute=$false; $info.CreateNoWindow=$true
  $info.RedirectStandardInput=$true; $info.RedirectStandardOutput=$true; $info.RedirectStandardError=$true
@@ -117,36 +201,54 @@ function Record-Phase($phase,$duration,$child=$null,$until=$null) {
  $trace=[ResourceTree]::Trace("$dir/trace.csv",$ids,$app.StartTime.ToFileTimeUtc(),$phase,$cancel.Token)
  try {
  $end=$clock.Elapsed.TotalSeconds+$duration
+ $visibleSince=$null
  do {
   if($app.HasExited){throw "GPUI cerró: $($app.errorTask.Result)"}
   $ms=$clock.ElapsedMilliseconds
   $roots=@($app.Id)
   if($child -and !$child.HasExited){$roots+=$child.Id}
   $tree=[ResourceTree]::Tree($roots)
-  foreach($idNumber in $tree){
-    try {
-     $p=[Diagnostics.Process]::GetProcessById($idNumber)
-     if ($p.ProcessName -notin @("nexus-echo","pilot","codex-notices","capture-worker","ffmpeg","ffprobe","ffplay","conhost","node") -or ($roots -notcontains $idNumber -and $p.StartTime -lt $app.StartTime)){$p.Dispose();continue}
-     $row=[pscustomobject]@{run=$n;phase=$phase;ms=$ms;pid=$p.Id;name=$p.ProcessName;private=$p.PrivateMemorySize64;resident=$p.WorkingSet64;cpu_ms=[math]::Round($p.TotalProcessorTime.TotalMilliseconds)}
-     $rows.Add($row);$p.Dispose()
-    } catch [ArgumentException] {} catch [InvalidOperationException] {}
+  $rows.AddRange([ResourceTree]::Snapshot($tree,$app.StartTime.ToFileTimeUtc(),$n,$phase,$ms))
+  # Read both byte counters from one performance snapshot. A completed
+  # snapshot without a matching PID is distinct from a failed query.
+  $snapshot=$gpuCategory.ReadCategory()
+  $dedicated=$snapshot['Dedicated Usage']
+  $shared=$snapshot['Shared Usage']
+  if($null -eq $dedicated -or $null -eq $shared){throw 'Faltan contadores de GPU'}
+  $gpuMs=$clock.ElapsedMilliseconds
+  $matched=$false
+  foreach($instance in $dedicated.Keys){
+    if($instance -match '^pid_(\d+)_' -and $tree -contains [int]$Matches[1]){
+      if($null -eq $shared[$instance]){throw 'Contador compartido incompleto'}
+      $gpuRows.Add([pscustomobject]@{run=$n;phase=$phase;ms=$gpuMs;name=$instance;dedicated=$dedicated[$instance].RawValue;shared=$shared[$instance].RawValue})
+      $matched=$true
+    }
   }
-  if($ms -ge $script:nextGpu){
-    $script:nextGpu=$ms+1000
-    try {
-      $gpu=Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory -ErrorAction Stop
-      foreach($g in $gpu){if($g.Name -match '^pid_(\d+)_' -and $tree -contains [int]$Matches[1]){$gpuRows.Add([pscustomobject]@{run=$n;phase=$phase;ms=$ms;name=$g.Name;dedicated=$g.DedicatedUsage;shared=$g.SharedUsage})}}
-    } catch {$script:nextGpu=[long]::MaxValue}
+  if(!$matched){
+    $gpuRows.Add([pscustomobject]@{run=$n;phase=$phase;ms=$gpuMs;name='no-active-instance';dedicated=0;shared=0})
+  }
+  if($phase -eq 'startup'){
+    # Keep recording startup through the first visible window and discovery.
+    # A slow launch must not consume any of the separate idle interval.
+    if($null -eq $visibleSince){
+      $app.Refresh()
+      if($app.MainWindowHandle -ne 0){
+        [ResourceTree]::Isolate($app.MainWindowHandle,$true)
+        $visibleSince=$clock.ElapsedMilliseconds
+      }
+    } elseif($ms-$visibleSince -ge 15000){break}
   }
   if($until -and $until.IsCompleted){break}
   if($child -and $child.HasExited){break}
-  Start-Sleep -Milliseconds 45
+  Start-Sleep -Milliseconds 100
  } while($clock.Elapsed.TotalSeconds -lt $end)
+ if($phase -eq 'startup' -and ($null -eq $visibleSince -or $ms-$visibleSince -lt 15000)){throw 'No se completó el arranque visible'}
  if($child -and !$child.HasExited -and !$until){throw "Timeout $phase"}
  } finally {
   $cancel.Cancel()
   $trace.Wait()
   $cancel.Dispose()
+  "$phase,$([ResourceTree]::Peak()),$([ResourceTree]::ConsoleReserve)" | Add-Content "$dir/job.csv"
  }
 }
 $bin=Join-Path $work "bin"
@@ -154,18 +256,22 @@ $bin=Join-Path $work "bin"
 if($LASTEXITCODE){throw "Fallo al armar el paquete"}
 @{fullSeries=$FullSeries.IsPresent;markers=$Markers.IsPresent;seconds=$Seconds;idle=$Idle;runs=$Runs;native=$Native.IsPresent;resume=$Resume.IsPresent;encoder=$env:MC_EXPERIMENTAL_ENCODER;logicalCpus=[Environment]::ProcessorCount;os=[Environment]::OSVersion.VersionString;gpu=@(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name);cpu=@(Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)} | ConvertTo-Json | Set-Content "$work/config.json"
 $rows=[Collections.Generic.List[object]]::new()
+$gpuCategory=[Diagnostics.PerformanceCounterCategory]::new('GPU Process Memory')
+# Initialize Windows performance counter metadata before the measured launch.
+[void]$gpuCategory.ReadCategory()
 $gpuRows=[Collections.Generic.List[object]]::new()
 for($n=1;$n -le $Runs;$n++){
  $dir=Join-Path $work "run$n";$env:GPUI_EVAL_PROFILE=$dir
  [void](New-Item -ItemType Directory "$dir/data/codex-notices/bin")
  Copy-Item "$server/codex-notices.exe" "$dir/data/codex-notices/bin/"
- $script:nextGpu=0
  $clock=[Diagnostics.Stopwatch]::StartNew()
+ [ResourceTree]::Begin()
  $app=Start-BenchChild "$bin/nexus-echo.exe" @()
  $fixture=$null; $worker=$null
  try {
-  Record-Phase 'startup' 5
-  $app.Refresh(); if($app.MainWindowHandle -eq 0){throw 'No hay ventana GPUI visible'}
+  # Include the application's asynchronous FFmpeg and FFprobe discovery
+  # before starting the separate 30-second idle observation.
+  Record-Phase 'startup' 90
   Record-Phase 'idle' $Idle
   if ($FullSeries) {
     # Use a separate fixture so the pulse timer cannot animate the static interval.
@@ -205,17 +311,16 @@ for($n=1;$n -le $Runs;$n++){
     $worker=$null
   }
   foreach($action in 'recover','export'){
-    $info=[Diagnostics.ProcessStartInfo]::new("$bin/capture-worker.exe")
-    $info.UseShellExecute=$false; $info.CreateNoWindow=$true
-    $info.RedirectStandardInput=$true; $info.RedirectStandardOutput=$true
-    $worker=[Diagnostics.Process]::Start($info)
-    $worker.StandardInput.WriteLine((@{version=1;command=$action;recording_id='synthetic';request_id='test';directory="$dir/capture";destination="$dir/final.mp4"}|ConvertTo-Json -Compress))
-    $response=$worker.StandardOutput.ReadLineAsync()
+    $measured=[MeasuredProcess]::Launch([ResourceTree]::Handle,"$bin/capture-worker.exe",[string[]]@())
+    $worker=$measured.Child
+    $stderr=$measured.Error.ReadToEndAsync()
+    $measured.Input.WriteLine((@{version=1;command=$action;recording_id='synthetic';request_id='test';directory="$dir/capture";destination="$dir/final.mp4"}|ConvertTo-Json -Compress))
+    $response=$measured.Output.ReadLineAsync()
     Record-Phase $action 480 $worker $response
     if(!$response.IsCompleted){throw "Timeout $action"}
     $event=$response.Result | ConvertFrom-Json
     if($event.event -notin 'recovered','exported'){throw "$action $($event.event) $($event.message)"}
-    $worker.StandardInput.Close()
+    $measured.Input.Close()
     if(!$worker.WaitForExit(5000)){throw 'Worker no finalizó'}
     $worker=$null
   }
@@ -225,14 +330,10 @@ for($n=1;$n -le $Runs;$n++){
   if($LASTEXITCODE){throw 'FFmpeg falló'}
   Record-Phase 'post' 3
  } finally {
+  if(!$app.HasExited -and $app.MainWindowHandle -ne 0){[ResourceTree]::Isolate($app.MainWindowHandle,$false)}
   $rows | Export-Csv "$work/samples.csv"
   if($gpuRows.Count){$gpuRows | Export-Csv "$work/gpu.csv"}
   foreach($proc in @($worker,$fixture,$app)){if($proc -and !$proc.HasExited){[void]$proc.CloseMainWindow(); if(!$proc.WaitForExit(4000)){$proc.Kill($true)}}}
+  [ResourceTree]::End()
  }
 }
-
-
-
-
-
-

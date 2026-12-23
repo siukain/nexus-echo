@@ -66,7 +66,7 @@ const db=path('clients.sqlite');
 const cli=payload=>JSON.parse(run(process.execPath,['tmp/nexus-echo/client_memory_cli.mjs'],{input:JSON.stringify({db,...payload})}));
 const manifest=()=>read('capture/manifest.json').segments;
 async function capture(resuming,seconds) {
-  const before=resuming?first/2:0;
+  const before=resuming?first:0;
   const proc=start(worker,[resuming?'--durable-resume-probe':'--durable-cpu-probe',title,path('capture'),String(seconds)],seconds+100);
   await wait(()=>existsSync(path('capture/anchor-'+String(before).padStart(8,'0')+'.json')),75);
   signal(resuming?'resume':'live');
@@ -76,7 +76,7 @@ async function capture(resuming,seconds) {
   }
   await proc.done; check();
   writeFileSync(path(resuming?"resume.log":"capture.log"),proc.output());
-  assert.equal(manifest().length,before+seconds/2);
+  assert.equal(manifest().length,before+seconds);
   console.log('Captured',seconds,'seconds, committed',manifest().length,'segments');
 }
 const started=Date.now();
@@ -112,12 +112,12 @@ try {
   const net=read('network.json');
   assert(net.restored-net.lost>=30000);
   const anchors=manifest().map((s,i)=>{
-    assert.equal(s.sequence,i);assert.equal(s.start_ms,i*2000);assert.equal(s.end_ms,i*2000+2000);
+    assert.equal(s.sequence,i);assert.equal(s.start_ms,i*1000);assert.equal(s.end_ms,i*1000+1000);
     return read('capture/anchor-'+String(i).padStart(8,'0')+'.json');
   });
   const during=anchors.filter(a=>a.start_epoch_ms>=net.lost&&a.end_epoch_ms<=net.restored);
-  assert(during.length>=13,'Recording stalled during outage');
-  const pauseMs=anchors[first/2].start_epoch_ms-anchors[first/2-1].end_epoch_ms;
+  assert(during.length>=28,'Recording stalled during outage');
+  const pauseMs=anchors[first].start_epoch_ms-anchors[first-1].end_epoch_ms;
   assert(pauseMs>=3000);
   const destination=path('meeting.mp4');
   for(const command of ['recover','export']){
@@ -143,7 +143,7 @@ try {
   run(ui,['meeting_full_marker','--ignored','--nocapture'],{env,timeout:30000});
   const seek=read('seek.json');
   assert(seek.mediaMs>=first*1000);
-  const anchor=anchors[Math.floor(seek.mediaMs/2000)];
+  const anchor=anchors[Math.floor(seek.mediaMs/1000)];
   assert(Math.abs(anchor.start_epoch_ms+seek.offsetMs-read('marker.json').ts)<=500);
   const media=verifyMeetingMedia(root);
   const [commitment]=report.reviews[0].report.commitments;

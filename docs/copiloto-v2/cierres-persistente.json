@@ -1,0 +1,82 @@
+{
+  "results": [
+    {
+      "case": "5850",
+      "targetMs": 5850,
+      "exitMs": 5873,
+      "confirmed": 5,
+      "recovered": 5,
+      "endMs": 5000,
+      "lostMs": 873,
+      "orphans": 0,
+      "encoderExited": true
+    },
+    {
+      "case": "6060",
+      "targetMs": 6060,
+      "exitMs": 6069,
+      "confirmed": 5,
+      "recovered": 5,
+      "endMs": 5000,
+      "lostMs": 1069,
+      "orphans": 0,
+      "encoderExited": true
+    },
+    {
+      "case": "6350",
+      "targetMs": 6350,
+      "exitMs": 6370,
+      "confirmed": 6,
+      "recovered": 6,
+      "endMs": 6000,
+      "lostMs": 370,
+      "orphans": 0,
+      "encoderExited": true
+    },
+    {
+      "case": "6750",
+      "targetMs": 6750,
+      "exitMs": 6768,
+      "confirmed": 6,
+      "recovered": 6,
+      "endMs": 6000,
+      "lostMs": 768,
+      "orphans": 0,
+      "encoderExited": true
+    },
+    {
+      "case": "7020",
+      "targetMs": 7020,
+      "exitMs": 7043,
+      "confirmed": 6,
+      "recovered": 6,
+      "endMs": 6000,
+      "lostMs": 1043,
+      "orphans": 0,
+      "encoderExited": true
+    },
+    {
+      "case": "7970",
+      "targetMs": 7970,
+      "exitMs": 7976,
+      "confirmed": 7,
+      "recovered": 7,
+      "endMs": 7000,
+      "lostMs": 976,
+      "orphans": 0,
+      "encoderExited": true
+    },
+    {
+      "case": "journal-delay",
+      "targetMs": 6500,
+      "exitMs": 6509,
+      "confirmed": 4,
+      "recovered": 5,
+      "endMs": 5000,
+      "lostMs": 1509,
+      "orphans": 0,
+      "encoderExited": true
+    }
+  ],
+  "workerSha256": "BF0C0C4897E9E73D57E27F06E8A654C4E7DB295F5C9368C7A679E61194699745"
+}

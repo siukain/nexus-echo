@@ -5,6 +5,7 @@ use super::{audio,CaptureError};
 #[path="pipe_encoder.rs"] mod pipe_encoder;
 #[link(name="kernel32")] unsafe extern "system" {fn QueryPerformanceCounter(value:*mut i64)->i32; fn QueryPerformanceFrequency(value:*mut i64)->i32;}
 pub(super) fn qpc() -> Result<i64,CaptureError> {let(mut count,mut freq)=(0i64,0i64); if unsafe{QueryPerformanceCounter(&mut count)}==0 || unsafe{QueryPerformanceFrequency(&mut freq)}==0 || freq<=0 {return Err("QPC no disponible".into());} Ok(((count as i128*10_000_000)/freq as i128) as i64)}
+#[path="persistent.rs"] mod persistent;
 struct Latest { pixels:Arc<Vec<u8>>, timestamp:i64 }
 struct Source { latest:Arc<Mutex<Option<Latest>>>, source:(u32,u32), output:(u32,u32) }
 
@@ -26,13 +27,13 @@ fn output_size(width:u32,height:u32)->Result<(u32,u32),CaptureError> {
 
 /// Experimental bounded-output video producer for the durable pipeline. It sends only
 /// finalized segments and keeps at most one encoder finalization outstanding.
-pub fn run_durable(title:&str, directory:&Path, duration:Duration, origin:Arc<std::sync::atomic::AtomicI64>, tx:mpsc::SyncSender<(std::path::PathBuf,i64,i64)>, stop:Arc<AtomicBool>) -> Result<(),CaptureError> {
+pub fn run_durable(title:&str, directory:&Path, duration:Duration, origin:Arc<std::sync::atomic::AtomicI64>, tx:mpsc::SyncSender<(std::path::PathBuf,i64,i64)>, stop:Arc<AtomicBool>,pcm:Option<mpsc::Receiver<Vec<u8>>>) -> Result<(),CaptureError> {
  use windows_capture::settings::TryIntoCaptureItemWithType;
  let item=Window::from_name(title)?.try_into_capture_item()?.0;
- run_durable_item(item,directory,duration,origin,tx,stop)
+ run_durable_item(item,directory,duration,origin,tx,stop,pcm)
 }
 /// Experimental selected-window variant; memory overhead is not yet characterized.
-pub fn run_durable_item(item:windows::Graphics::Capture::GraphicsCaptureItem, directory:&Path, duration:Duration, origin:Arc<std::sync::atomic::AtomicI64>, tx:mpsc::SyncSender<(std::path::PathBuf,i64,i64)>, stop:Arc<AtomicBool>) -> Result<(),CaptureError> {
+pub fn run_durable_item(item:windows::Graphics::Capture::GraphicsCaptureItem, directory:&Path, duration:Duration, origin:Arc<std::sync::atomic::AtomicI64>, tx:mpsc::SyncSender<(std::path::PathBuf,i64,i64)>, stop:Arc<AtomicBool>,pcm:Option<mpsc::Receiver<Vec<u8>>>) -> Result<(),CaptureError> {
  let size=item.Size()?;
  let source=(u32::try_from(size.Width)?,u32::try_from(size.Height)?);
  let output=output_size(source.0,source.1)?;
@@ -45,6 +46,14 @@ pub fn run_durable_item(item:windows::Graphics::Capture::GraphicsCaptureItem, di
    if stop.load(Ordering::Acquire) {return Err("Captura detenida antes del primer fotograma".into());}
    if control.is_finished() || Instant::now()>=deadline {return Err("No llegó primer fotograma".into());}
    thread::sleep(Duration::from_millis(10));
+  }
+  if let Some(pcm)=pcm {
+   return persistent::run(directory,output,duration,origin,tx,pcm,&latest,stop.clone(),||{
+    if control.is_finished(){return Err("La ventana se cerró".into());}
+    let current=item.Size()?;
+    if current.Width!=size.Width || current.Height!=size.Height{return Err("Cambió el tamaño de la ventana".into());}
+    Ok(())
+   });
   }
   fn make(path:std::path::PathBuf, output:(u32,u32))->Result<pipe_encoder::Encoder,String>{
    let backend=std::env::var("MC_EXPERIMENTAL_ENCODER").unwrap_or_default();
@@ -120,7 +129,7 @@ impl GraphicsCaptureApiHandler for Source {
   let mut latest=self.latest.lock().map_err(|_|"Copia de fotograma inaccesible")?;
   let latest=latest.get_or_insert_with(||Latest{pixels:Arc::new(vec![0u8;ow*oh*4]),timestamp});
   if Arc::strong_count(&latest.pixels)>1{latest.pixels=Arc::new(vec![0u8;ow*oh*4]);}
-  let pixels=Arc::get_mut(&mut latest.pixels).ok_or("Fotograma ocupado")?;
+  let pixels=Arc::make_mut(&mut latest.pixels);
   for y in 0..oh { let sy=sh-1-y*sh/oh; for x in 0..ow {let sx=x*sw/ow;let from=(sy*sw+sx)*4;let to=(y*ow+x)*4;pixels[to..to+4].copy_from_slice(&bytes[from..from+4]);} }
   latest.timestamp=timestamp; Ok(())
  }

@@ -156,10 +156,10 @@ fn meeting_full_marker() {
         .find(|s| s["id"] == bookmark["segment_id"]).unwrap();
     let epoch = segment["ts"].as_f64().unwrap() as u64;
     let timeline = verified_segments(&root.join("capture")).unwrap();
-    assert_eq!(timeline.len() as u64 * 2000, review["workflow"]["elapsedMs"].as_u64().unwrap());
+    assert_eq!(timeline.len() as u64 * 1000, review["workflow"]["elapsedMs"].as_u64().unwrap());
     let (file, offset) = resolve_verified(&timeline, epoch).unwrap();
     let media = media_at_epoch(&timeline, epoch).unwrap();
-    assert_eq!(media % 2000, offset);
+    assert_eq!(media % 1000, offset);
     assert!(file.is_file());
     let markdown = super::review_markdown(&review["reviews"][0]["report"]);
     assert!(markdown.contains(segment["text"].as_str().unwrap()));

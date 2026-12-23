@@ -12,6 +12,8 @@ fn publish(a: &Path, b: &Path) -> io::Result<()> {
 }
 #[cfg(not(windows))]
 fn publish(a: &Path, b: &Path) -> io::Result<()> { fs::rename(a,b) }
+mod live_mp4;
+mod journal;
 fn probe(p: &Path) -> io::Result<Value> {
     probe_segment(p, None)
 }
@@ -19,7 +21,7 @@ fn probe_segment(p: &Path, expected_ms: Option<u64>) -> io::Result<Value> {
     let mut command = Command::new("ffprobe");
     #[cfg(windows)] {
         use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000);
+        command.creation_flags(windows::Win32::System::Threading::DETACHED_PROCESS.0);
     }
     let out = command.args(["-v","error","-show_data_hash","sha256","-show_entries","stream=start_time,duration,codec_name,codec_type,profile,width,height,pix_fmt,sample_rate,channels,channel_layout,time_base,extradata_size,extradata_hash","-of","json"]).arg(p).output()?;
     if !out.status.success() { return Err(err(String::from_utf8_lossy(&out.stderr))); }
@@ -62,9 +64,13 @@ pub fn commit(dir: &Path, temporary: &Path, start_ms: u64, end_ms: u64) -> io::R
 // with a cold cache. Recovery and export still inspect every segment.
 #[derive(Default)]
 pub struct StreamReference {
+    persistent: bool,
     cached: Option<(PathBuf, u64, std::time::SystemTime, Value)>,
+    pub journaled_at: Option<std::time::Instant>,
 }
 impl StreamReference {
+    pub fn new(persistent:bool)->Self{Self{persistent,..Self::default()}}
+
     fn matches(&mut self, first: &Path, current: &Value) -> io::Result<bool> {
         let metadata = first.metadata()?;
         let modified = metadata.modified()?;
@@ -73,25 +79,29 @@ impl StreamReference {
                 return Ok(profile == current);
             }
         }
-        let profile = probe(first)?;
+        let profile = if self.persistent {live_mp4::inspect(first,None)?}else{probe(first)?};
         let matches = &profile == current;
         self.cached = Some((first.to_owned(), metadata.len(), modified, profile));
         Ok(matches)
     }
     #[cfg(windows)]
     pub fn commit_timed(&mut self, dir: &Path, temporary: &Path, start_ms: u64, end_ms: u64) -> io::Result<u64> {
+        self.journaled_at = None;
         commit_inner(dir, temporary, start_ms, end_ms, Some(self))
     }
 }
-fn commit_inner(dir: &Path, temporary: &Path, start_ms: u64, end_ms: u64, reference: Option<&mut StreamReference>) -> io::Result<u64> {
+fn commit_inner(dir: &Path, temporary: &Path, start_ms: u64, end_ms: u64, mut reference: Option<&mut StreamReference>) -> io::Result<u64> {
     fs::create_dir_all(dir)?;
     if end_ms <= start_ms { return Err(err("invalid interval")); }
-    let profile=probe_segment(temporary, reference.is_some().then_some(end_ms - start_ms))?;
+    let persistent=reference.as_ref().is_some_and(|r|r.persistent);
+    let profile=if persistent {
+        live_mp4::inspect(temporary,Some(end_ms-start_ms))?
+    } else {probe_segment(temporary, reference.is_some().then_some(end_ms - start_ms))?};
     let mut manifest = load(dir)?;
     let existing = manifest["segments"].as_array().ok_or_else(|| err("invalid manifest"))?; for (i, segment) in existing.iter().enumerate() { let name=format!("segment-{i:08}.mp4"); if segment["sequence"].as_u64()!=Some(i as u64) || segment["file"]!=name || segment["start_ms"].as_u64().is_none() || segment["end_ms"].as_u64().is_none() || segment["size"].as_u64().is_none() { return Err(err("invalid manifest segment")); } }
     if !existing.is_empty() {
         let first = dir.join("segment-00000000.mp4");
-        let matches = match reference {
+        let matches = match reference.as_deref_mut() {
             Some(cache) => cache.matches(&first, &profile)?,
             None => probe(&first)? == profile,
         };
@@ -103,14 +113,27 @@ fn commit_inner(dir: &Path, temporary: &Path, start_ms: u64, end_ms: u64, refere
     let name = format!("segment-{seq:08}.mp4");
     let target = dir.join(&name);
     if target.exists() { return Err(err("segment already exists")); }
+    if persistent {
+        journal::write(dir, temporary, seq, start_ms, end_ms)?;
+        if let Some(reference) = reference.as_deref_mut() { reference.journaled_at=Some(std::time::Instant::now()); }
+        if std::env::var_os("MC_TRACE_COMMITS").is_some() {
+            eprintln!("journaled={seq}");
+            if seq==4 {
+                if let Some(delay)=std::env::var("MC_TEST_JOURNAL_DELAY_MS").ok().and_then(|v|v.parse::<u64>().ok()).filter(|v|*v<=5000) {
+                    std::thread::sleep(std::time::Duration::from_millis(delay));
+                }
+            }
+        }
+    }
     OpenOptions::new().write(true).open(temporary)?.sync_all()?;
     fs::rename(temporary, &target)?; test_checkpoint("segment");
     let size = fs::metadata(&target)?.len();
     segments.push(json!({"sequence":seq,"file":name,"start_ms":start_ms,"end_ms":end_ms,"size":size}));
+    if persistent { segments[seq as usize]["video_clock"]=json!(true); }
     let temp = dir.join("manifest.tmp");
     if cfg!(test) && std::env::var_os("RECORDING_FAIL_MANIFEST_WRITE").is_some() { return Err(io::Error::new(io::ErrorKind::StorageFull, "injected disk full")); } let mut f = OpenOptions::new().create(true).truncate(true).write(true).open(&temp)?;
     // Avoid a syscall for each JSON token as the recording grows.
-    let mut buffered = io::BufWriter::new(&mut f);
+    let mut buffered = io::BufWriter::with_capacity(128 * 1024, &mut f);
     serde_json::to_writer(&mut buffered, &manifest).map_err(err)?;
     buffered.write_all(b"\n")?;
     buffered.flush()?;
@@ -118,6 +141,7 @@ fn commit_inner(dir: &Path, temporary: &Path, start_ms: u64, end_ms: u64, refere
     f.sync_all()?;
     drop(f);
     test_checkpoint("manifest_temp"); publish(&temp, &dir.join("manifest.json"))?; test_checkpoint("manifest_published");
+    if persistent { let _ = fs::remove_file(dir.join("journal.json")); }
     Ok(seq)
 }
 #[cfg(test)]
@@ -145,7 +169,23 @@ pub fn resume_position(dir: &Path) -> io::Result<u64> {
     if recovery.cut.is_some() || !recovery.orphans.is_empty() || !recovery.incomplete.is_empty() || recovery.prefix.is_empty() {
         return Err(err("La grabación requiere recuperación antes de reanudar"));
     }
-    let manifest = load(dir)?;
+    let mut manifest = load(dir)?;
+    let segments=manifest["segments"].as_array_mut().ok_or_else(||err("invalid manifest"))?;
+    if recovery.prefix.len() > segments.len() {
+        let previous=segments.last().and_then(|s|s["end_ms"].as_u64());
+        let (source,entry)=journal::read(dir,segments.len(),previous,None)?.ok_or_else(||err("missing journal"))?;
+        let destination=dir.join(entry["file"].as_str().ok_or_else(||err("invalid journal name"))?);
+        OpenOptions::new().write(true).open(&source)?.sync_all()?;
+        if source!=destination { fs::rename(&source,&destination)?; }
+        segments.push(entry);
+        let temp=dir.join("manifest.tmp");
+        let mut file=OpenOptions::new().create(true).truncate(true).write(true).open(&temp)?;
+        file.write_all(&serde_json::to_vec(&manifest).map_err(err)?)?;
+        file.sync_all()?;
+        drop(file);
+        publish(&temp,&dir.join("manifest.json"))?;
+        let _=fs::remove_file(dir.join("journal.json"));
+    }
     manifest["segments"].as_array().and_then(|segments| segments.last())
         .and_then(|segment| segment["end_ms"].as_u64())
         .ok_or_else(|| err("Falta el tiempo del último segmento"))
@@ -167,7 +207,15 @@ pub fn recover_cancelable(dir: &Path, cancelled: &std::sync::atomic::AtomicBool)
         if let Some(x)=previous { if start.unwrap()>x { r.gaps.push((x,start.unwrap())); r.cut=Some(format!("gap before segment {i}")); break; } }
         let current=match probe(&p) { Ok(v)=>v, Err(e) if e.kind()!=io::ErrorKind::Other=>return Err(e), Err(_)=>{ r.cut=Some(format!("invalid segment {i}")); break; } }; if profile.as_ref().is_some_and(|v| *v != current) { r.cut=Some(format!("incompatible segment {i}")); break; } profile=Some(current); previous=end; r.prefix.push(p);
     }
-    if dir.exists() { for entry in fs::read_dir(dir)? { let p=entry?.path(); let name=p.file_name().unwrap().to_string_lossy(); if name.ends_with(".tmp") { r.incomplete.push(p); } else if name.starts_with("segment-") && name.ends_with(".mp4") && !segments.iter().any(|s| s["file"].as_str()==Some(&name)) { r.orphans.push(p); } } }
+    let mut journal_path = None;
+    if r.cut.is_none() {
+        match journal::read(dir,segments.len(),previous,profile.as_ref()) {
+            Ok(Some((path,_)))=>{journal_path=Some(path.clone());r.prefix.push(path);}
+            Ok(None)=>{},
+            Err(e)=>r.cut=Some(format!("invalid journal: {e}")),
+        }
+    }
+    if dir.exists() { for entry in fs::read_dir(dir)? { let p=entry?.path(); let name=p.file_name().unwrap().to_string_lossy(); if journal_path.as_ref()==Some(&p) {continue;} if name.ends_with(".tmp") { r.incomplete.push(p); } else if name.starts_with("segment-") && name.ends_with(".mp4") && !segments.iter().any(|s| s["file"].as_str()==Some(&name)) { r.orphans.push(p); } } }
     r.orphans.sort(); r.incomplete.sort(); check()?; Ok(r)
 }
 pub fn export(dir: &Path, destination: &Path) -> io::Result<Recovery> {
@@ -215,11 +263,18 @@ pub fn export_cancelable(dir: &Path, destination: &Path, cancelled: &std::sync::
     let parent=destination.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let nonce=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(err)?.as_nanos();
     let list=parent.join(format!(".recording-{nonce}.concat")); let temp=parent.join(format!(".recording-{nonce}.mp4")); let diagnostic=parent.join(format!(".recording-{nonce}.stderr"));
-    let result=(|| { let mut f=OpenOptions::new().write(true).create_new(true).open(&list)?; for p in &r.prefix { let absolute=fs::canonicalize(p)?; let s=absolute.to_str().ok_or_else(|| err("non-UTF8 path"))?.replace('\\',"/").replace('\'',"'\\''"); writeln!(f,"file '{s}'")?; } drop(f);
+    let result=(|| { let mut f=OpenOptions::new().write(true).create_new(true).open(&list)?; let m=load(dir)?; let segments=m["segments"].as_array().ok_or_else(||err("invalid manifest"))?; let journal_segment=if r.prefix.len()>segments.len() { journal::read(dir,segments.len(),segments.last().and_then(|s|s["end_ms"].as_u64()),None)?.map(|(_,segment)|segment) } else {None}; for (i,p) in r.prefix.iter().enumerate() { let absolute=fs::canonicalize(p)?; let s=absolute.to_str().ok_or_else(|| err("non-UTF8 path"))?.replace('\\',"/").replace('\'',"'\\''"); writeln!(f,"file '{s}'")?;
+        // Segment boundaries follow the video clock. AAC packets can straddle
+        // a boundary and must not lengthen each successive concat interval.
+        let segment=segments.get(i).or(journal_segment.as_ref()).ok_or_else(||err("missing segment metadata"))?;
+        if segment["video_clock"] != true {continue;}
+        let duration=segment["end_ms"].as_u64().and_then(|end|end.checked_sub(segment["start_ms"].as_u64()?)).ok_or_else(||err("invalid duration"))?;
+        writeln!(f,"duration {}.{:03}",duration/1000,duration%1000)?;
+    } drop(f);
         check()?; let stderr=OpenOptions::new().write(true).create_new(true).open(&diagnostic)?; let mut child=Command::new("ffmpeg").args(["-v","error","-nostdin","-f","concat","-safe","0","-i"]).arg(&list).args(["-c:v","copy","-af","aresample=async=1:min_hard_comp=0.001:first_pts=0","-c:a","aac","-f","mp4","-n"]).arg(&temp).stderr(stderr).spawn()?;
         #[cfg(test)] if std::env::var_os("RECORDING_CANCEL_AFTER_SPAWN").is_some() { cancelled.store(true,std::sync::atomic::Ordering::Release); }
         let status=loop { if let Err(e)=check() { let _=child.kill(); let _=child.wait(); return Err(e); } match child.try_wait() { Ok(Some(status))=>break status, Ok(None)=>{}, Err(e)=>{ let _=child.kill(); let _=child.wait(); return Err(e); } } std::thread::sleep(std::time::Duration::from_millis(20)); };
-        use std::io::Read; let mut details=Vec::new(); if let Ok(file)=fs::File::open(&diagnostic) { let _=file.take(16384).read_to_end(&mut details); } if !status.success() { return Err(err(format!("ffmpeg failed: {status}: {}",String::from_utf8_lossy(&details)))); } check()?; probe(&temp)?; OpenOptions::new().write(true).open(&temp)?.sync_all()?; if cfg!(test) && std::env::var_os("RECORDING_FAIL_EXPORT").is_some() { return Err(err("injected export failure")); } let proof = if r.cut.is_none() {crate::verified_export::proof(dir,&temp).ok()} else {None};
+        use std::io::Read; let mut details=Vec::new(); if let Ok(file)=fs::File::open(&diagnostic) { let _=file.take(16384).read_to_end(&mut details); } if !status.success() { return Err(err(format!("ffmpeg failed: {status}: {}",String::from_utf8_lossy(&details)))); } check()?; probe(&temp)?; OpenOptions::new().write(true).open(&temp)?.sync_all()?; if cfg!(test) && std::env::var_os("RECORDING_FAIL_EXPORT").is_some() { return Err(err("injected export failure")); } let proof = if r.cut.is_none() && r.prefix.len()==segments.len() {crate::verified_export::proof(dir,&temp).ok()} else {None};
         check()?;
         publish(&temp,destination)?;
         if let Some(record)=proof {

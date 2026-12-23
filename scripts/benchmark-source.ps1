@@ -1,8 +1,12 @@
-﻿param([Parameter(Mandatory)][ValidatePattern('^MC-Synthetic-[0-9a-f]{32}$')][string]$Title,[int]$StaticSeconds=0)
+param([Parameter(Mandatory)][ValidatePattern('^MC-Synthetic-[0-9a-f]{32}$')][string]$Title,[int]$StaticSeconds=0)
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $form = New-Object Windows.Forms.Form
 $form.Text=$Title
+$form.FormBorderStyle='FixedSingle'
+$form.MaximizeBox=$false
+$form.MinimizeBox=$false
+$form.AutoScaleMode='None'
 $form.ClientSize=New-Object Drawing.Size(640,360)
 $form.StartPosition='Manual'
 $form.Location=New-Object Drawing.Point(10,20)
@@ -21,7 +25,8 @@ $timer.add_Tick({
   if ($env:MC_SYNC_MARKERS -eq "1") {
     $ms=[Math]::Floor([Diagnostics.Stopwatch]::GetTimestamp()*1000.0/[Diagnostics.Stopwatch]::Frequency)
     $label.Text=""
-    $label.BackColor=if (($ms%2000) -lt 400) {[Drawing.Color]::White}else{[Drawing.Color]::Black}
+    $color=if (($ms%2000) -lt 400) {[Drawing.Color]::White}else{[Drawing.Color]::Black}
+    if($label.BackColor -ne $color){$label.BackColor=$color;$label.Refresh()}
   } elseif ($clock.Elapsed.TotalSeconds -ge $StaticSeconds) {
     $label.Text="Nexus Echo`nPrueba local · "+$clock.Elapsed.ToString('mm\:ss\.ff')
   }

@@ -94,14 +94,16 @@ fn run_inner(title:&str, selected:Option<windows::Graphics::Capture::GraphicsCap
     if stop_from_stdin { let signal=video_stop.clone(); thread::spawn(move || { let mut line=String::new(); if std::io::stdin().read_line(&mut line).unwrap_or(0)>0 && line.trim()=="stop" { signal.store(true,Ordering::Release); } }); }
     let origin=Arc::new(AtomicI64::new(0)); let vid_origin=origin.clone();
     let (vtx,vrx)=mpsc::sync_channel(16); let title=title.to_owned(); let vdir=work_dir.clone();
+    let persistent=cpu && std::env::var("MC_EXPERIMENTAL_ENCODER").as_deref()==Ok("pipe");
+    let (mut pcm_tx,pcm_rx)=if persistent {let (tx,rx)=mpsc::sync_channel(256);(Some(tx),Some(rx))} else {(None,None)};
     let video=thread::spawn(move || if cpu { match selected {
-        Some(item) => super::cpu_probe::run_durable_item(item,&vdir,Duration::from_secs(max_seconds),vid_origin,vtx,video_stop),
-        None => super::cpu_probe::run_durable(&title,&vdir,Duration::from_secs(max_seconds),vid_origin,vtx,video_stop),
+        Some(item) => super::cpu_probe::run_durable_item(item,&vdir,Duration::from_secs(max_seconds),vid_origin,vtx,video_stop,pcm_rx),
+        None => super::cpu_probe::run_durable(&title,&vdir,Duration::from_secs(max_seconds),vid_origin,vtx,video_stop,pcm_rx),
     }} else { match selected {
         Some(item) => video_segments::run_item(item,&vdir,Duration::from_secs(max_seconds),vid_origin,vtx,video_stop),
         None => video_segments::run_with_stop(&title,&vdir,Duration::from_secs(max_seconds),vid_origin,vtx,video_stop),
     }}.map_err(|e|e.to_string()));
-    let (ftx,frx,finalizer)=segments::worker();
+    let (ftx,frx,finalizer)=segments::worker(persistent);
     let mut split:Option<splitter::Splitter>=None; let mut pending=Vec::new();
     let mut audio_parts=VecDeque::new(); let mut videos=VecDeque::new(); let mut last_video=None;
     let mut submitted=0; let mut completed=0; let mut capture_error=None; let mut recording_reported=false;
@@ -113,7 +115,7 @@ fn run_inner(title:&str, selected:Option<windows::Graphics::Capture::GraphicsCap
         let step=(|| -> io::Result<()> {
             let t=origin.load(Ordering::SeqCst);
             if t>0 && !recording_reported { if let Some(tx)=&events { let _=tx.send(serde_json::json!({"event":"recording"})); } recording_reported=true; }
-            if t>0 && split.is_none() { split=Some(splitter::Splitter::new(&work_dir,t as u64)?); }
+            if t>0 && split.is_none() { let mut audio=splitter::Splitter::new(&work_dir,t as u64)?;audio.stream=pcm_tx.take();split=Some(audio); }
             if let Some(ref mut s)=split { for packet in pending.drain(..) { if packet.discontinuity { if let Some(tx)=&events { let _=tx.send(serde_json::json!({"event":"discontinuity","device_index":packet.device_index,"timestamp_100ns":packet.timestamp_100ns})); } } audio_parts.extend(s.push(packet)?); } }
             if pending.len()>512 { return Err(io::Error::other("Cola inicial de audio llena")); }
             for v in vrx.try_iter() { last_video=Some(v.2); videos.push_back(v); }
@@ -148,12 +150,19 @@ fn run_inner(title:&str, selected:Option<windows::Graphics::Capture::GraphicsCap
     while audio_parts.len()>videos.len() {
         let extra=audio_parts.back().unwrap();
         if extra.first_qpc_100ns.saturating_add(1_500_000)<video_end { return Err("Audio extra supera tolerancia de cierre".into()); }
-        let discarded=audio_parts.pop_back().unwrap(); std::fs::remove_file(discarded.path)?;
+        let discarded=audio_parts.pop_back().unwrap(); if !persistent {std::fs::remove_file(discarded.path)?;}
     }
     if videos.len()!=audio_parts.len() { return Err(format!("No coinciden fragmentos pendientes: {} video, {} audio",videos.len(),audio_parts.len()).into()); }
     if let Some(last)=audio_parts.back_mut() {
         let allowed=video_end.saturating_sub(last.first_qpc_100ns).saturating_mul(48_000)/10_000_000;
-        if allowed<last.sample_count { let file=std::fs::OpenOptions::new().write(true).open(&last.path)?; file.set_len(allowed*4)?; file.sync_all()?; last.sample_count=allowed; }
+        if allowed<last.sample_count {
+            if !persistent {
+                let file=std::fs::OpenOptions::new().write(true).open(&last.path)?;
+                file.set_len(allowed*4)?;
+                file.sync_all()?;
+            }
+            if !persistent || last.sample_count<48_000 {last.sample_count=allowed;}
+        }
     }
     collect(&frx,&mut completed,started,&events)?; pair(dir,time_base,&mut first_start,&mut videos,&mut audio_parts,&ftx,&mut submitted,u64::try_from(origin.load(Ordering::SeqCst)).map_err(io::Error::other)?)?;
     drop(ftx);

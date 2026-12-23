@@ -18,13 +18,13 @@ pub struct Finalized { pub sequence: u64, pub start_ms: u64, pub end_ms: u64 }
 // A pair of FFmpeg closes can arrive together while another mux is in flight.
 // Queue paths to closed files only, never uncompressed frames or audio.
 const PENDING_SEGMENTS: usize = 4;
-pub fn worker() -> (SyncSender<Segment>, Receiver<Result<Finalized, String>>, JoinHandle<()>) {
+pub fn worker(persistent: bool) -> (SyncSender<Segment>, Receiver<Result<Finalized, String>>, JoinHandle<()>) {
     let (tx, rx) = mpsc::sync_channel::<Segment>(PENDING_SEGMENTS);
     let (result_tx, result_rx) = mpsc::sync_channel(PENDING_SEGMENTS + 1);
     let handle = thread::spawn(move || {
-        let mut reference = recording::StreamReference::default();
+        let mut reference = recording::StreamReference::new(persistent);
         for segment in rx {
-            let result = finalize(segment, &mut reference).map_err(|e| e.to_string());
+            let result = finalize(segment, &mut reference, persistent).map_err(|e| e.to_string());
             let failed = result.is_err();
             if result_tx.send(result).is_err() || failed { break; }
         }
@@ -43,17 +43,18 @@ fn publish_anchor(s:&Segment, sequence:u64) -> io::Result<()> {
     let anchor=serde_json::json!({"sequence":sequence,"media_start_ms":s.start_ms,"start_epoch_ms":start,"end_epoch_ms":start+(s.end_ms-s.start_ms)});
     let target=s.directory.join(format!("anchor-{sequence:08}.json"));
     let mut temp=tempfile::NamedTempFile::new_in(&s.directory)?;
-    serde_json::to_writer(&mut temp,&anchor)?;
+    io::Write::write_all(&mut temp, &serde_json::to_vec(&anchor)?)?;
     temp.as_file().sync_all()?;
     temp.persist_noclobber(target).map_err(|e|e.error)?;
     Ok(())
 }
-fn finalize(s: Segment, reference: &mut recording::StreamReference) -> io::Result<Finalized> {
+fn finalize(s: Segment, reference: &mut recording::StreamReference, persistent: bool) -> io::Result<Finalized> {
     let muxed = s.directory.join(format!("segment-{}-{}.tmp", s.start_ms, s.end_ms));
     if muxed.exists() { return Err(io::Error::other("Ya existe un temporal de segmento")); }
     let expected_ms = s.end_ms.checked_sub(s.start_ms).filter(|v| *v > 0).ok_or_else(|| io::Error::other("Intervalo inválido"))?;
     let offset = checked_offset(s.audio_qpc_100ns, s.video_qpc_100ns)?;
     let result = (|| {
+        if !persistent {
         use std::os::windows::process::CommandExt;
         let mut cmd = Command::new("ffmpeg");
         cmd.creation_flags(0x08000000);
@@ -71,20 +72,27 @@ fn finalize(s: Segment, reference: &mut recording::StreamReference) -> io::Resul
         } else {cmd.args(["-vf",VIDEO_FILTER,"-c:v","libx264","-preset","ultrafast"]);}
         let output=cmd.args(["-c:a", "aac", "-t", &format!("{:.3}", expected_ms as f64/1000.0), "-f", "mp4", "-n"]).arg(&muxed).output()?;
         if !output.status.success() { return Err(io::Error::other(format!("FFmpeg: {}", String::from_utf8_lossy(&output.stderr)))); }
-        let sequence = reference.commit_timed(&s.directory, &muxed, s.start_ms, s.end_ms)?;
-        // The previous prefix remained durable until the manifest was replaced.
-        // Sample immediately, before writing the separate playback anchor.
+        }
+        let input=if persistent {&s.video} else {&muxed};
+        let committing = std::time::Instant::now();
+        let sequence = reference.commit_timed(&s.directory, input, s.start_ms, s.end_ms)?;
+        // A complete journal entry extends the recoverable prefix before the
+        // manifest catches up. Sample elapsed first to round the bound upwards.
         if std::env::var_os("MC_TRACE_COMMITS").is_some() {
+            let since_journal = reference.journaled_at.map(|t| t.elapsed().as_nanos() / 100);
             if let Ok(now) = super::cpu_probe::qpc() {
                 let tail = (now as u64).saturating_sub(s.audio_qpc_100ns);
-                eprintln!("published={sequence} tail_ms={}", tail.div_ceil(10_000));
+                let recoverable = tail.saturating_sub(since_journal.unwrap_or(0) as u64);
+                eprintln!("published={sequence} tail_ms={} commit_ms={} recoverable_ms={} journal={}",
+                    tail.div_ceil(10_000), committing.elapsed().as_millis(),
+                    recoverable.div_ceil(10_000), u8::from(since_journal.is_some()));
             }
         }
         if let Err(e)=publish_anchor(&s,sequence){ eprintln!("Ancla no disponible: {e}"); }
         recording::record_discontinuities(&s.directory, &s.discontinuities)?;
         Ok(Finalized { sequence, start_ms: s.start_ms, end_ms: s.end_ms })
     })();
-    if result.is_ok() { let _ = fs::remove_file(&s.video); let _ = fs::remove_file(&s.pcm); }
+    if !persistent && result.is_ok() { let _ = fs::remove_file(&s.video); let _ = fs::remove_file(&s.pcm); }
     // Keep source inputs on failure for diagnosis; remove only the failed mux output.
     if result.is_err() { let _ = fs::remove_file(&muxed); }
     result

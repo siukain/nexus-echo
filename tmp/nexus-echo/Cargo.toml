@@ -23,6 +23,7 @@ gpui_platform = { version = "=0.3.0", features = ["runtime_shaders", "font-kit"]
 gpui = { version = "=0.3.0", features = ["test-support"] }
 
 [target.'cfg(windows)'.dependencies]
+png = "=0.18.1"
 windows-capture = "=1.5.0"
 wasapi = "=0.28.0"
 sysinfo = { version = "=0.31.4", default-features = false, features = ["system"] }
