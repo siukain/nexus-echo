@@ -1,82 +1,82 @@
 {
+  "workerSha256": "B615BA926D50E75DEE66E12E0A6E068DB7558971758123112F8429E2C9B29909",
   "results": [
     {
       "case": "5850",
       "targetMs": 5850,
-      "exitMs": 5873,
+      "exitMs": 5872,
       "confirmed": 5,
       "recovered": 5,
       "endMs": 5000,
-      "lostMs": 873,
+      "lostMs": 872,
       "orphans": 0,
       "encoderExited": true
     },
     {
       "case": "6060",
       "targetMs": 6060,
-      "exitMs": 6069,
+      "exitMs": 6070,
       "confirmed": 5,
       "recovered": 5,
       "endMs": 5000,
-      "lostMs": 1069,
+      "lostMs": 1070,
       "orphans": 0,
       "encoderExited": true
     },
     {
       "case": "6350",
       "targetMs": 6350,
-      "exitMs": 6370,
+      "exitMs": 6353,
       "confirmed": 6,
       "recovered": 6,
       "endMs": 6000,
-      "lostMs": 370,
+      "lostMs": 353,
       "orphans": 0,
       "encoderExited": true
     },
     {
       "case": "6750",
       "targetMs": 6750,
-      "exitMs": 6768,
+      "exitMs": 6758,
       "confirmed": 6,
       "recovered": 6,
       "endMs": 6000,
-      "lostMs": 768,
+      "lostMs": 758,
       "orphans": 0,
       "encoderExited": true
     },
     {
       "case": "7020",
       "targetMs": 7020,
-      "exitMs": 7043,
+      "exitMs": 7034,
       "confirmed": 6,
       "recovered": 6,
       "endMs": 6000,
-      "lostMs": 1043,
+      "lostMs": 1034,
       "orphans": 0,
       "encoderExited": true
     },
     {
       "case": "7970",
       "targetMs": 7970,
-      "exitMs": 7976,
+      "exitMs": 7972,
       "confirmed": 7,
       "recovered": 7,
       "endMs": 7000,
-      "lostMs": 976,
+      "lostMs": 972,
       "orphans": 0,
       "encoderExited": true
     },
     {
       "case": "journal-delay",
       "targetMs": 6500,
-      "exitMs": 6509,
+      "exitMs": 6513,
       "confirmed": 4,
       "recovered": 5,
       "endMs": 5000,
-      "lostMs": 1509,
+      "lostMs": 1513,
       "orphans": 0,
       "encoderExited": true
     }
-  ],
-  "workerSha256": "BF0C0C4897E9E73D57E27F06E8A654C4E7DB295F5C9368C7A679E61194699745"
+  ]
 }
