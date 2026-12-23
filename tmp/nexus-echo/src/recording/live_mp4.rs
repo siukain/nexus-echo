@@ -81,9 +81,7 @@ fn track_info(
     let edit = 8 + 12 * (count as usize - 1);
     let played = word(edits, edit)? as f64 / movie_scale as f64;
     let skipped = word(edits, edit + 4)? as f64 / scale as f64;
-    if (played + skipped - duration).abs() > 0.002 {
-        return Err(err("inconsistent track duration"));
-    }
+    let trimmed = duration - skipped - played;
     let table = one(one(media, b"minf")?, b"stbl")?;
     let sizes = one(table, b"stsz")?;
     let size = word(sizes, 4)?;
@@ -241,6 +239,12 @@ fn track_info(
         }
         _ => return Err(err("unexpected live codec")),
     };
+    // An AAC edit may discard the padding of the final 1024-sample access
+    // unit. The sample table must still match the full encoded media clock.
+    let padding = if kind == "audio" { 1024.0 / scale as f64 } else { 0.0 };
+    if trimmed < -0.002 || trimmed > padding + 0.002 {
+        return Err(err(format!("inconsistent {kind} track duration: played={played}, skipped={skipped}, duration={duration}")));
+    }
     Ok((
         format,
         json!({"codec_type":kind,"start_time":start.to_string(),"duration":played.to_string()}),

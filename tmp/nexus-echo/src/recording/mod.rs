@@ -21,7 +21,8 @@ fn probe_segment(p: &Path, expected_ms: Option<u64>) -> io::Result<Value> {
     let mut command = Command::new("ffprobe");
     #[cfg(windows)] {
         use std::os::windows::process::CommandExt;
-        command.creation_flags(windows::Win32::System::Threading::DETACHED_PROCESS.0);
+        // Keep redirected stdout usable through Windows launchers (including Chocolatey).
+        command.creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0);
     }
     let out = command.args(["-v","error","-show_data_hash","sha256","-show_entries","stream=start_time,duration,codec_name,codec_type,profile,width,height,pix_fmt,sample_rate,channels,channel_layout,time_base,extradata_size,extradata_hash","-of","json"]).arg(p).output()?;
     if !out.status.success() { return Err(err(String::from_utf8_lossy(&out.stderr))); }
